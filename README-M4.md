@@ -71,8 +71,8 @@ turns it off. Consequences:
 
 1. **Calibrate:** run `./flash.sh m4 calibrate`, then `./monitor.sh`. Dip the sensor in and out of water.
    Set `DRY_THRESHOLD` in the M4 section of `thirsty/config.h`. Pick a value well above the dry
-   readings and below the lowest "barely touching water" reading. It starts at 330, the HUZZAH32's setting
-   (where barely touching water read 176 and submerged read 450–550). The M4's ADC reads
+   readings and below the lowest "barely touching water" reading. It starts at 150, the HUZZAH32's setting
+   (where fully submerged in the tree stand read only about 208). Calibrate in the real tree water. The M4's ADC reads
    somewhat differently, so check it.
 2. **Volume:** run `./flash.sh m4 volume`, then `./monitor.sh 180`. Set `maxVolume` and `volume` in `config.h` from
    what you hear. See "Speaker safety and the volume sweep" in [README.md](README.md).

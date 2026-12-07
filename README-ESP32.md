@@ -75,10 +75,11 @@ Each wake prints the sensor value, the battery voltage and what it decided.
 
 1. **Calibrate:** run `./flash.sh esp32 calibrate`, then `./monitor.sh`. Dip the sensor in and out of water.
    Set `DRY_THRESHOLD` in the ESP32 section of `thirsty/config.h`: a reading below it counts as dry.
-   It's set to **330**. The first calibration on 2026-12-06 read dry about 0, barely touching water 176, and
-   fully submerged 450–550. Further tests showed that drips clinging to the traces after the water drops
-   can read well above 176, which would hold off the alarm until they evaporated. 330 sits above those
-   readings and still well below submerged. Calibrate again if you change the sensor or its wiring, or if it starts
+   It's set to **150**. **Calibrate in the real tree-stand water, not a cup of tap water.** In a cup on
+   2026-12-06 the sensor read dry about 0, barely touching 176, and fully submerged 450–550. Fully submerged
+   in the tree stand it read only about **208**, so thresholds of 250 and 330 both gave false alarms. Tree
+   water may also change over the season (sap, preservative, top-ups), so check the `sensor=` reading
+   now and then with `./monitor.sh`. Calibrate again if you change the sensor or its wiring, or if it starts
    giving false alarms. These sensors read lower as their traces corrode.
 2. **Volume:** run `./flash.sh esp32 volume`, then `./monitor.sh 180`. Set `maxVolume` and `volume` in `config.h` from
    what you hear. See "Speaker safety and the volume sweep" in [README.md](README.md).
