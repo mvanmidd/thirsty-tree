@@ -41,6 +41,7 @@ The unit tests run the shared code on the Mac against a fake board. They check:
 - the melody fits whole 3/4 bars and stays in F major
 - the battery voltage maps to the right number of beeps (counted in the rendered audio)
 - `maxVolume` caps playback, and the volume sweep gets louder step by step with quiet announcement beeps
+- fail-safe: shorted, leaking or flickering sensors sound the alarm, and a low battery warns even when wet
 
 They can't check pin behavior during real sleep or the audio hardware. That needs a board
 (see the bring-up checklist in each board's README).
@@ -63,16 +64,60 @@ There's a drawn pinout of the FeatherWing Proto with every hole labelled in `doc
 | Amp SD | short header, 9th from BAT | 6 | 32 |
 | Sensor + | long header, A1 | A1 | A1 (25) |
 | Sensor S | long header, A2 | A2 | A2 (34) |
+| 100 kΩ resistor | from A2 to GND, on the wing | | |
+| 10 kΩ resistor | from amp SD to GND, on the wing | | |
+| Power switch | en to GND (closed = off) | EN | EN |
 
 Short header order, starting at BAT: BAT, EN, USB, then M4 13/12/11/10/9/6/5/SCL/SDA =
 HUZZAH32 13/12/27/33/15/32/14/SCL/SDA. Before ordering a PCB, check this against Adafruit's pinout diagrams.
 
 The battery voltage is read through each board's own internal divider, so it needs no wing pin. The amp
-and sensor are held off during sleep on both boards, so no pull resistors are needed.
+and sensor are held off during sleep on both boards, so the amp and sensor power lines need no pull resistors.
+The sensor input does need one: a 100 kΩ resistor from A2 to GND, so a disconnected sensor sets off the alarm (see
+[Failing safe](#failing-safe)).
 
 **A simple build:** an Adafruit FeatherWing Proto with the MAX98357A breakout soldered flat. Add a 3-pin header or
 JST socket for the sensor, the amp's screw terminal (or a 1.25 mm socket that fits the speaker's plug), and
 optionally a 100 kΩ GAIN resistor on a jumper (see below).
+
+### Power switch
+
+A slide switch from **EN** to **GND** turns the board off: closed = off, open = on. On a three-pin slide switch, use
+the middle pin and one end pin. Pulling EN low shuts down the 3.3 V regulator, which turns off the
+microcontroller and the sensor.
+
+- **The 10 kΩ from amp SD to GND is required with the switch.** The amp's power comes from BAT, which the switch
+  doesn't cut. With the microcontroller off, nothing drives SD, and the breakout's own resistors would leave the
+  amp **on** (a couple of mA, enough to drain a small LiPo in about a week). With the 10 kΩ, SD stays low and the amp
+  stays shut down. It also stops a pop at boot, and costs about 0.3 mA only while the song plays.
+- **"Off" draws a few tens of µA** (the battery-sense divider plus leakage), so a charged battery lasts months.
+  USB still charges the battery with the switch off. It isn't a hard battery disconnect: unplug the battery for
+  storage between seasons.
+
+| Part on the wing | From | To |
+|---|---|---|
+| Slide switch | en (top header, 2nd from bat) | GND |
+| 10 kΩ | amp SD (the 6/32 hole) | GND |
+| 100 kΩ | A2 (sensor S) | GND (see [Failing safe](#failing-safe)) |
+
+## Failing safe
+
+A missed dry stand is the failure that matters. A false alarm just means "check or replace the sensor".
+So anything that doesn't look like a healthy sensor sounds the alarm:
+
+| Problem | How it's caught |
+|---|---|
+| Sensor unplugged, broken wire | The **100 kΩ resistor from A2 to GND** on the wing pulls the input to 0, which reads as dry, so the alarm sounds. Without the resistor, the input floats and could read "wet". **Fit the resistor.** |
+| S shorted to + / 3V / BAT (corrosion, solder bridge, water on the wiring) | A powered reading above `faultHighRaw` (2500) is a fault, so the alarm sounds. Fully submerged reads about 500. |
+| Something feeding the S line | Each check first reads S with the sensor **unpowered**. A healthy sensor reads about 0. Above `faultOffRaw` (200) is a fault, so the alarm sounds. |
+| Glitchy readings | A dry reading is rechecked 2 s later before the song plays. A fault seen in **either** check still sounds the alarm. |
+| Battery running down | At or below 15% (about 3.71 V), every wake plays a short **falling four-note warning**, even when the stand is wet. When the alarm plays, its 1–2 battery beeps say the same. |
+
+Faults are logged as `SENSOR FAULT`. `calibrate` mode shows the unpowered reading next to the powered one.
+
+**What software can't catch:** a dead speaker or amp, a crashed board, or moisture trapped between the sensor's
++ and S pins that looks like real water. So **test the whole chain now and then**: lift the sensor out of the
+water (or unplug it) and check that the song plays within 30 minutes (one wake), or press RESET to check right away.
 
 ## Speaker safety and the volume sweep
 

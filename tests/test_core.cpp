@@ -22,13 +22,14 @@ static int failures = 0, checks = 0;
     }                                                                      \
   } while (0)
 
-static const Config CFG = {500, 1800, 600, 2000, 50, 22050, 0.3f, 1.0f, 100, true};
+static const Config CFG = {500, 1800, 600, 2000, 50, 22050, 0.3f, 1.0f, 100, true, 2500, 200, 15};
 
 // ---------------- fake board ----------------
 // Records every call as an event and enforces the power rules as it goes.
 struct FakeBoard : Board {
-  std::vector<int> readings;     // sensor values to return, one per readSensor() (all 9 samples)
-  size_t readIdx = 0;
+  std::vector<int> readings;     // powered sensor values, one per readSensor() (all 9 samples)
+  std::vector<int> offReadings = {0};   // unpowered values, one per readSensorUnpowered()
+  size_t readIdx = 0, offIdx = 0;
   bool sensorOn = false, ampOn = false, audioOn = false, audioOk = true;
   std::vector<std::string> events;
   uint64_t sensorOnMs = 0, nowMs = 0, sensorOnSince = 0;
@@ -36,7 +37,7 @@ struct FakeBoard : Board {
   int16_t peak = 0;
   int battery = 3900;
   std::vector<int16_t> audio;   // everything written while the amp was on
-  int adcWhileOff = 0, ampWithoutAudio = 0;
+  int ampWithoutAudio = 0;
 
   void sensorPower(bool on) override {
     if (on && !sensorOn) sensorOnSince = nowMs;
@@ -45,7 +46,11 @@ struct FakeBoard : Board {
     events.push_back(on ? "sensor+" : "sensor-");
   }
   int adcRead() override {
-    if (!sensorOn) adcWhileOff++;
+    if (!sensorOn) {   // unpowered read
+      int v = offReadings[offIdx / 9 < offReadings.size() ? offIdx / 9 : offReadings.size() - 1];
+      offIdx++;
+      return v;
+    }
     int v = readings[readIdx / 9 < readings.size() ? readIdx / 9 : readings.size() - 1];
     readIdx++;
     return v;
@@ -75,7 +80,8 @@ static void checkPowerOffAtEnd(const FakeBoard &b, const char *name) {
   CHECK(!b.sensorOn, "%s: sensor left powered", name);
   CHECK(!b.ampOn, "%s: amp left on", name);
   CHECK(!b.audioOn, "%s: audio left running", name);
-  CHECK(b.adcWhileOff == 0, "%s: %d ADC reads with sensor unpowered", name, b.adcWhileOff);
+  CHECK(b.readIdx % 9 == 0 && b.offIdx % 9 == 0, "%s: partial median (%zu / %zu reads)", name,
+        b.readIdx, b.offIdx);
   CHECK(b.ampWithoutAudio == 0, "%s: amp enabled without audio running", name);
 }
 
@@ -415,6 +421,93 @@ static void testDiag() {
         countBursts(b.audio, 0, CFG.sampleRate / 10));
 }
 
+// Fail-safe: anything that can't be a healthy sensor sounds the alarm.
+static void testFailSafe() {
+  printf("fail-safe\n");
+  struct Case { const char *name; std::vector<int> on, off; bool alarm, fault; };
+  const Case cases[] = {
+    {"healthy wet",                {900},        {0},        false, false},
+    {"S shorted to + (always)",    {4095, 4095}, {0},        true,  true},
+    {"short on first check only",  {4095, 900},  {0},        true,  true},
+    {"short on recheck only",      {100, 4095},  {0},        true,  true},
+    {"just under fault ceiling",   {2500},       {0},        false, false},
+    {"just over fault ceiling",    {2501, 2501}, {0},        true,  true},
+    {"leakage while unpowered",    {900, 900},   {800, 800}, true,  true},
+    {"unpowered at limit",         {900},        {200},      false, false},
+    {"unpowered just over limit",  {900, 900},   {201, 201}, true,  true},
+    {"disconnected + pulldown",    {0, 0},       {0, 0},     true,  false},   // reads dry: alarm
+    {"dry, then fault",            {100, 900},   {0, 900},   true,  true},
+  };
+  for (const Case &t : cases) {
+    FakeBoard b;
+    b.readings = t.on;
+    b.offReadings = t.off;
+    Result r = runOnce(b, CFG);
+    CHECK(r.alarm == t.alarm && r.fault == t.fault, "%s: alarm=%d fault=%d", t.name, r.alarm, r.fault);
+    CHECK(r.played == t.alarm, "%s: played=%d", t.name, r.played);
+    CHECK(r.sleepS == (t.alarm ? CFG.drySleepS : CFG.wetSleepS), "%s: sleep %u", t.name, r.sleepS);
+    // The unpowered read really is unpowered, and comes before the powered one.
+    int off = b.index("sensor-"), on = b.index("sensor+");
+    CHECK(off >= 0 && on > off, "%s: unpowered read not first", t.name);
+    checkPowerOffAtEnd(b, t.name);
+  }
+  {  // the fault is named in the log
+    FakeBoard b;
+    b.readings = {4095, 4095};
+    runOnce(b, CFG);
+    bool named = false;
+    for (auto &l : b.logs) named |= l.find("sensor fault") != std::string::npos;
+    CHECK(named, "fault not logged");
+  }
+}
+
+static void testLowBattery() {
+  printf("low battery warning\n");
+  {  // wet + low battery: warning plays, short and distinct, normal wet sleep
+    FakeBoard b;
+    b.readings = {900};
+    b.battery = 3650;   // ~7%
+    Result r = runOnce(b, CFG);
+    CHECK(r.lowBattery && r.warned && !r.played && !r.alarm, "low+wet: warned=%d played=%d", r.warned, r.played);
+    CHECK(r.sleepS == CFG.wetSleepS, "low+wet sleep %u", r.sleepS);
+    SongPlayer warn(LOW_BATTERY_WARNING, LOW_BATTERY_WARNING_LEN, CFG.bpm, CFG.sampleRate, CFG.volume);
+    SongPlayer song(SONG, SONG_LEN, CFG.bpm, CFG.sampleRate, CFG.volume);
+    CHECK(b.samplesWhileAmpOn >= warn.totalSamples() && b.samplesWhileAmpOn < song.totalSamples() / 5,
+          "warning length %zu", b.samplesWhileAmpOn);
+    CHECK(b.peak > 0, "warning silent");
+    checkPowerOffAtEnd(b, "low+wet");
+  }
+  {  // exactly at the threshold warns; just above doesn't
+    FakeBoard at, above;
+    at.readings = above.readings = {900};
+    int mv = 3600;   // the highest voltage still at the threshold
+    while (batteryPercent(mv + 1) <= CFG.lowBatteryPercent) mv++;
+    at.battery = mv;
+    above.battery = mv + 1;
+    CHECK(runOnce(at, CFG).warned, "%d mV (%d%%) should warn", mv, batteryPercent(mv));
+    CHECK(!runOnce(above, CFG).warned && above.count("audio+") == 0, "%d mV (%d%%) should not warn",
+          mv + 1, batteryPercent(mv + 1));
+  }
+  {  // dry + low battery: the song plays (its 1-2 beeps say low), no separate warning
+    FakeBoard b;
+    b.readings = {100, 100};
+    b.battery = 3650;
+    Result r = runOnce(b, CFG);
+    CHECK(r.played && !r.warned && b.count("audio+") == 1, "low+dry");
+  }
+  {  // warning notes are not the beep pitch, and fall
+    bool falling = true;
+    int last = 1000;
+    for (size_t i = 0; i < LOW_BATTERY_WARNING_LEN; i++) {
+      int m = LOW_BATTERY_WARNING[i].midi;
+      if (!m) continue;
+      falling &= m < last && m != 81;
+      last = m;
+    }
+    CHECK(falling, "warning should be a falling figure distinct from the A5 beeps");
+  }
+}
+
 int main() {
   testSong();
   testSynth();
@@ -422,6 +515,8 @@ int main() {
   testBattery();
   testVolume();
   testDiag();
+  testFailSafe();
+  testLowBattery();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

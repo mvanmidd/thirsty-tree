@@ -21,6 +21,9 @@
 | Speaker | amp **+ / −** (screw terminal; see below for a speaker with a plug) | – | |
 | Sensor **+** | **A1** | 25 | Powered only while reading. Held low during deep sleep. |
 | Sensor **S** | **A2** | 34 | Analog input (ADC1). |
+| 100 kΩ resistor | **A2** to **GND** | – | Required: makes an unplugged sensor read dry, so it sets off the alarm. |
+| 10 kΩ resistor | amp **SD** to **GND** | – | Keeps the amp off while the board is off (power switch). |
+| Power switch | **EN** to **GND** | – | Slide switch, closed = off. See "Power switch" in [README.md](README.md#power-switch). |
 | Sensor **−** | **GND** | – | |
 
 These are the same physical header positions the Feather M4 uses, so one wing or harness
@@ -72,8 +75,10 @@ Each wake prints the sensor value, the battery voltage and what it decided.
 
 1. **Calibrate:** run `./flash.sh esp32 calibrate`, then `./monitor.sh`. Dip the sensor in and out of water.
    Set `DRY_THRESHOLD` in the ESP32 section of `thirsty/config.h`: a reading below it counts as dry.
-   It's set to **150**, from the first calibration on 2026-12-06: dry about 0, barely touching water 176,
-   fully submerged 450–550. Calibrate again if you change the sensor or its wiring, or if it starts
+   It's set to **330**. The first calibration on 2026-12-06 read dry about 0, barely touching water 176, and
+   fully submerged 450–550. Further tests showed that drips clinging to the traces after the water drops
+   can read well above 176, which would hold off the alarm until they evaporated. 330 sits above those
+   readings and still well below submerged. Calibrate again if you change the sensor or its wiring, or if it starts
    giving false alarms. These sensors read lower as their traces corrode.
 2. **Volume:** run `./flash.sh esp32 volume`, then `./monitor.sh 180`. Set `maxVolume` and `volume` in `config.h` from
    what you hear. See "Speaker safety and the volume sweep" in [README.md](README.md).
@@ -84,6 +89,10 @@ Each wake prints the sensor value, the battery voltage and what it decided.
 5. **Sleep current:** measure on battery only, with a meter in series with the battery. The amp and
    sensor should draw nothing while the board sleeps.
 6. Flash the real version with `./flash.sh esp32`.
+7. **Fail-safe:** with `./flash.sh esp32 calibrate` running, check that the `unpowered` reading is about 0 (it must
+   stay under 200). Unplug the sensor: it should read about 0, which is dry. Then, with the real alarm
+   flashed, lift the sensor out of the water and check that the song plays. Repeat that lift test now and then
+   while it's in use. See "Failing safe" in [README.md](README.md).
 
 ## Battery beeps
 

@@ -21,6 +21,9 @@
 | Speaker | amp **+ / −** (screw terminal; see below for a speaker with a plug) | |
 | Sensor **+** | **A1** | Powered only while reading. Stays low while asleep. |
 | Sensor **S** | **A2** | Analog input. |
+| 100 kΩ resistor | **A2** to **GND** | Required: makes an unplugged sensor read dry, so it sets off the alarm. |
+| 10 kΩ resistor | amp **SD** to **GND** | Keeps the amp off while the board is off (power switch). |
+| Power switch | **EN** to **GND** | Slide switch, closed = off. See "Power switch" in [README.md](README.md#power-switch). |
 | Sensor **−** | **GND** | |
 
 The three I2S pins are fixed. SD (6) and sensor + (A1) were chosen so the HUZZAH32 can use the same
@@ -68,8 +71,8 @@ turns it off. Consequences:
 
 1. **Calibrate:** run `./flash.sh m4 calibrate`, then `./monitor.sh`. Dip the sensor in and out of water.
    Set `DRY_THRESHOLD` in the M4 section of `thirsty/config.h`. Pick a value well above the dry
-   readings and below the lowest "barely touching water" reading. It starts at 150, the value calibrated on
-   the HUZZAH32 (where barely touching water read 176 and submerged read 450–550). The M4's ADC reads
+   readings and below the lowest "barely touching water" reading. It starts at 330, the HUZZAH32's setting
+   (where barely touching water read 176 and submerged read 450–550). The M4's ADC reads
    somewhat differently, so check it.
 2. **Volume:** run `./flash.sh m4 volume`, then `./monitor.sh 180`. Set `maxVolume` and `volume` in `config.h` from
    what you hear. See "Speaker safety and the volume sweep" in [README.md](README.md).
@@ -80,6 +83,10 @@ turns it off. Consequences:
 5. **Real sleep:** run `./flash.sh m4`, unplug USB and run from the battery. Check that a dry sensor plays
    every 10 min, and measure the sleep current with a meter in series with the battery.
 6. If you change the code later, double-tap RESET before flashing (see above).
+7. **Fail-safe:** with `./flash.sh m4 calibrate` running, check that the `unpowered` reading is about 0 (it must
+   stay under 200). Unplug the sensor: it should read about 0, which is dry. Then, with the real alarm
+   flashed, lift the sensor out of the water and check that the song plays. Repeat that lift test now and then
+   while it's in use. See "Failing safe" in [README.md](README.md).
 
 ## How the sleep works
 

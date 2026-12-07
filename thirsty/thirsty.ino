@@ -18,10 +18,12 @@ void setup() {
 #ifdef CALIBRATE
 // ./flash.sh <board> calibrate: print the sensor reading once a second.
 void loop() {
+  int off = readSensorUnpowered(*board);
   int raw = readSensor(*board, CONFIG);
-  char line[64];
-  snprintf(line, sizeof line, "raw %4d (0-4095)  threshold %d -> %s", raw, CONFIG.dryThreshold,
-           raw < CONFIG.dryThreshold ? "dry" : "wet");
+  bool fault = off > CONFIG.faultOffRaw || raw > CONFIG.faultHighRaw;
+  char line[112];
+  snprintf(line, sizeof line, "raw %4d (0-4095)  unpowered %4d  threshold %d -> %s", raw, off,
+           CONFIG.dryThreshold, fault ? "SENSOR FAULT" : raw < CONFIG.dryThreshold ? "dry" : "wet");
   board->log(line);
   board->delayMs(1000);
 }

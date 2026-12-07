@@ -18,7 +18,9 @@
 #if defined(ARDUINO_ARCH_ESP32)          // Adafruit HUZZAH32 (ESP32-WROOM-32)
 #define BOARD_NAME "HUZZAH32"
 // Calibrated 2026-12-06 (raw 0-4095): dry ~0, barely touching water 176, submerged 450-550.
-#define DRY_THRESHOLD 150                 // below this = dry; recheck with ./flash.sh esp32 calibrate
+// Set to 330 by experiment: drips that cling to the traces after the water drops read below this, so
+// they don't hold off the alarm until they evaporate.
+#define DRY_THRESHOLD 330                 // below this = dry; recheck with ./flash.sh esp32 calibrate
 #define PIN_SENSOR_PWR 25                 // A1    sensor +   (RTC pin: held low in deep sleep)
 #define PIN_SENSOR_SIG 34                 // A2    sensor S   (ADC1, input-only)
 #define PIN_AMP_SD 32                     // 32    amp SD     (RTC pin: held low in deep sleep)
@@ -31,7 +33,7 @@
 #define BOARD_NAME "Feather M4"
 // NOT CALIBRATED: starting from the ESP32's value. The M4's ADC reads somewhat differently,
 // so run ./flash.sh m4 calibrate and adjust.
-#define DRY_THRESHOLD 150
+#define DRY_THRESHOLD 330
 #define PIN_SENSOR_PWR A1                 // A1    sensor +   (used as a digital output)
 #define PIN_SENSOR_SIG A2                 // A2    sensor S
 #define PIN_AMP_SD 6                      // D6    amp SD
@@ -53,4 +55,7 @@ static const Config CONFIG = {
     /* maxVolume    */ 1.0f,     // hard cap; set from ./flash.sh <board> volume
     /* bpm          */ 100,
     /* batteryBeeps */ true,     // after the song: 1-10 beeps = 10-100% battery
+    /* faultHighRaw */ 2500,     // above this = shorted sensor -> alarm (submerged reads ~500)
+    /* faultOffRaw  */ 200,      // unpowered reading above this = leakage -> alarm (healthy ~0)
+    /* lowBattery % */ 15,       // at/below this, warn on every wake even when wet (~3.71 V)
 };

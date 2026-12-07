@@ -3,15 +3,25 @@
 #include "song.h"
 #include "synth.h"
 
-int readSensor(Board &b, const Config &c) {
-  b.sensorPower(true);
-  b.delayMs(c.settleMs);
+static int median9(Board &b) {
   int v[9];
   for (int i = 0; i < 9; i++) v[i] = b.adcRead();
-  b.sensorPower(false);   // powered only while reading: saves battery and slows corrosion
   for (int i = 1; i < 9; i++)
     for (int j = i; j > 0 && v[j - 1] > v[j]; j--) { int t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
   return v[4];
+}
+
+int readSensor(Board &b, const Config &c) {
+  b.sensorPower(true);
+  b.delayMs(c.settleMs);
+  int v = median9(b);
+  b.sensorPower(false);   // powered only while reading: saves battery and slows corrosion
+  return v;
+}
+
+int readSensorUnpowered(Board &b) {
+  b.sensorPower(false);
+  return median9(b);
 }
 
 static void writeSilence(Board &b, uint32_t samples) {
@@ -63,7 +73,8 @@ static void render(Board &b, const Config &c, const Note *notes, size_t count, f
   while ((n = player.render(buf, 256)) > 0) b.audioWrite(buf, n);
 }
 
-bool playSong(Board &b, const Config &c, int batteryMv) {
+// One audio session: notes, then (if beepCount > 0) that many battery beeps.
+static bool playSession(Board &b, const Config &c, const Note *notes, size_t count, int beepCount) {
   if (!b.audioBegin(c.sampleRate)) {
     b.log("audio init failed");
     return false;
@@ -71,16 +82,24 @@ bool playSong(Board &b, const Config &c, int batteryMv) {
   writeSilence(b, c.sampleRate / 20);      // clocks running before the amp turns on: less pop
   b.ampEnable(true);
   writeSilence(b, c.sampleRate / 20);
-  render(b, c, SONG, SONG_LEN, effectiveVolume(c));
-  if (c.batteryBeeps) {
+  render(b, c, notes, count, effectiveVolume(c));
+  if (beepCount > 0) {
     Note beeps[MAX_BEEP_NOTES];
-    render(b, c, beeps, makeBeeps(batteryBeepCount(batteryPercent(batteryMv)), beeps),
-           effectiveVolume(c));
+    render(b, c, beeps, makeBeeps(beepCount, beeps), effectiveVolume(c));
   }
   writeSilence(b, c.sampleRate * 3 / 10);  // flush DMA/FIFO before the amp goes off
   b.ampEnable(false);
   b.audioEnd();
   return true;
+}
+
+bool playSong(Board &b, const Config &c, int batteryMv) {
+  return playSession(b, c, SONG, SONG_LEN,
+                     c.batteryBeeps ? batteryBeepCount(batteryPercent(batteryMv)) : 0);
+}
+
+bool playLowBatteryWarning(Board &b, const Config &c) {
+  return playSession(b, c, LOW_BATTERY_WARNING, LOW_BATTERY_WARNING_LEN, 0);
 }
 
 void volumeSweep(Board &b, const Config &c, int firstStep, int steps) {
@@ -139,32 +158,63 @@ void audioDiagnostics(Board &b, const Config &c) {
   b.log("diag done: which sets buzzed?");
 }
 
+struct Check {
+  int off, on;
+  bool dry, fault;
+};
+
+static Check check(Board &b, const Config &c) {
+  Check k;
+  k.off = readSensorUnpowered(b);
+  k.on = readSensor(b, c);
+  k.dry = k.on < c.dryThreshold;
+  k.fault = k.off > c.faultOffRaw || k.on > c.faultHighRaw;
+  return k;
+}
+
+static const char *verdict(const Check &k) {
+  return k.fault ? "SENSOR FAULT" : k.dry ? "DRY" : "wet";
+}
+
 Result runOnce(Board &b, const Config &c) {
-  char line[96];
+  char line[112];
   b.ampEnable(false);
   Result r{};
   r.secondRaw = -1;
-  r.firstRaw = readSensor(b, c);
-  r.dry = r.firstRaw < c.dryThreshold;
+  Check k = check(b, c);
+  r.firstRaw = k.on;
+  r.offRaw = k.off;
+  r.dry = k.dry;
+  r.fault = k.fault;
   r.batteryMv = b.batteryMv();   // read at rest, before the amp loads the battery
   int pct = batteryPercent(r.batteryMv);
-  snprintf(line, sizeof line, "sensor=%d battery=%dmV (%d%%, %d beeps) -> %s", r.firstRaw,
-           r.batteryMv, pct, batteryBeepCount(pct), r.dry ? "dry?" : "wet");
+  r.lowBattery = pct <= c.lowBatteryPercent;
+  snprintf(line, sizeof line, "sensor=%d (unpowered %d) battery=%dmV (%d%%, %d beeps) -> %s%s",
+           k.on, k.off, r.batteryMv, pct, batteryBeepCount(pct), verdict(k),
+           k.dry || k.fault ? "?" : "");
   b.log(line);
 
-  if (r.dry) {   // confirm, so one glitchy reading doesn't trigger the song
+  if (k.dry || k.fault) {
+    // Recheck, so one glitchy dry reading doesn't play the song. A fault seen in either
+    // check still sounds the alarm: missing a real problem is worse than a false alarm.
     b.delayMs(c.recheckMs);
-    r.secondRaw = readSensor(b, c);
-    r.dry = r.secondRaw < c.dryThreshold;
-    snprintf(line, sizeof line, "recheck sensor=%d -> %s", r.secondRaw, r.dry ? "DRY" : "wet");
+    Check k2 = check(b, c);
+    r.secondRaw = k2.on;
+    r.dry = k2.dry;
+    r.fault = k.fault || k2.fault;
+    snprintf(line, sizeof line, "recheck sensor=%d (unpowered %d) -> %s", k2.on, k2.off, verdict(k2));
     b.log(line);
   }
+  r.alarm = r.dry || r.fault;
 
-  if (r.dry) {
-    b.log("playing song");
+  if (r.alarm) {
+    b.log(r.fault ? "playing song: sensor fault (check or replace the sensor)" : "playing song");
     r.played = playSong(b, c, r.batteryMv);
+  } else if (r.lowBattery) {
+    b.log("low battery: playing warning");
+    r.warned = playLowBatteryWarning(b, c);
   }
-  r.sleepS = r.dry ? c.drySleepS : c.wetSleepS;
+  r.sleepS = r.alarm ? c.drySleepS : c.wetSleepS;
   snprintf(line, sizeof line, "sleeping %lu s", (unsigned long)r.sleepS);
   b.log(line);
   return r;

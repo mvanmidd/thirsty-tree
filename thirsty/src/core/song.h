@@ -40,3 +40,7 @@ static const size_t SONG_LEN = sizeof(SONG) / sizeof(SONG[0]);
 static const Note FIRST_LINE[] = {THIRSTY_PHRASE_A};
 static const size_t FIRST_LINE_LEN = sizeof(FIRST_LINE) / sizeof(FIRST_LINE[0]);
 #undef SONG_NOTE
+
+// Low-battery warning: a falling arpeggio (E6 C6 G5 E5), clearly unlike the song or the beeps.
+static const Note LOW_BATTERY_WARNING[] = {{0, 0.5f}, {88, 0.3f}, {84, 0.3f}, {79, 0.3f}, {76, 0.8f}};
+static const size_t LOW_BATTERY_WARNING_LEN = sizeof(LOW_BATTERY_WARNING) / sizeof(LOW_BATTERY_WARNING[0]);

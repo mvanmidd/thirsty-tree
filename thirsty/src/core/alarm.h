@@ -17,6 +17,10 @@ struct Config {
   float maxVolume;         // hard cap: volume is clamped to this (find it with the volume sweep)
   float bpm;
   bool batteryBeeps;       // after the song, beep 1-10 times for 10-100% battery
+  // Fail-safe checks: a reading that can't come from a healthy sensor sounds the alarm.
+  int faultHighRaw;        // powered reading above this = S shorted to + / 3V / BAT
+  int faultOffRaw;         // unpowered reading above this = leakage into S from somewhere
+  int lowBatteryPercent;   // at or below this, warn on every wake (even when wet)
 };
 
 class Board {
@@ -39,8 +43,13 @@ class Board {
 struct Result {
   int firstRaw;
   int secondRaw;           // -1 if there was no recheck
-  bool dry;
+  int offRaw;              // sensor input with the sensor unpowered (first check)
+  bool dry;                // the (last) powered reading was below dryThreshold
+  bool fault;              // either check looked like a broken/shorted sensor
+  bool alarm;              // dry or fault: the song played (or tried to)
   bool played;
+  bool lowBattery;
+  bool warned;             // played the low-battery warning (only when no alarm)
   int batteryMv;
   uint32_t sleepS;
 };
@@ -54,6 +63,10 @@ int batteryBeepCount(int percent);
 // Fills out[] with a pause then `count` beeps as notes; returns how many notes. out needs 1 + 2*10.
 size_t makeBeeps(int count, Note *out);
 static const size_t MAX_BEEP_NOTES = 21;
+// Reads the sensor input with the sensor unpowered (median of 9). A healthy sensor reads ~0.
+int readSensorUnpowered(Board &b);
+// Plays the low-battery warning (a short falling arpeggio). Returns false if audio failed.
+bool playLowBatteryWarning(Board &b, const Config &c);
 // Plays the song (then the battery beeps, if enabled) with the amp on only while audio is
 // running. Returns false if audio failed.
 bool playSong(Board &b, const Config &c, int batteryMv);
@@ -72,6 +85,7 @@ static const uint32_t DIAG_RATES[] = {22050, 44100, 48000};
 static const int DIAG_SETS = sizeof(DIAG_RATES) / sizeof(DIAG_RATES[0]);
 void audioDiagnostics(Board &b, const Config &c);
 
-// One wake: read, recheck if dry, play if still dry. Returns how long to sleep.
-// Leaves the sensor and amp powered off.
+// One wake: read (unpowered and powered), recheck if it looks dry or faulty, and sound the
+// alarm if it's still dry, or if either check saw a fault. Otherwise warn if the battery is low.
+// Returns how long to sleep. Leaves the sensor and amp powered off.
 Result runOnce(Board &b, const Config &c);

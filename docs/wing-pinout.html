@@ -15,7 +15,7 @@ COLOUR and TYPE: white page / near-black at night; the board stays black and gol
 LAYOUT: title, short orientation note, board figure with label switch, wiring table, notes.
 */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#151515,#ececec);--mute:light-dark(#5c5c5c,#a6a6a6);--rule:light-dark(#e2e2e2,#2c2c2c);--chip:light-dark(#f3f3f3,#1e1e1e);
---vin:#ff5a4e;--gnd:#b9b9b9;--bclk:#35c4ec;--lrc:#b48cff;--din:#3fd98a;--sd:#ffb020;--sp:#ff8fc0;--ss:#eee64f}
+--vin:#ff5a4e;--gnd:#b9b9b9;--bclk:#35c4ec;--lrc:#b48cff;--din:#3fd98a;--sd:#ffb020;--sp:#ff8fc0;--ss:#eee64f;--sw:#c58a5c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -60,8 +60,8 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
   </div>
 
   <figure class="fig">
-    <div class="scroll"><svg id="wing" viewBox="0 0 640 540" role="img" aria-label="FeatherWing Proto top view. Top header: BAT to amp Vin; position 11 (M4 pin 11, HUZZAH32 27) to amp DIN; 10/33 to amp LRC; 6/32 to amp SD. Bottom header: GND to amp and sensor ground; A1 to sensor plus; A2 to sensor S; TX to amp BCLK."></svg></div>
-    <figcaption>Coloured rings mark the eight holes you wire to. Each header pin has two joined holes: the header goes in one, your wire in the other. The two outlined columns at the left look like the wing's 3V and GND rails; the GND rail is a handy place for the amp's ground. Check them with a meter before relying on them.</figcaption>
+    <div class="scroll"><svg id="wing" viewBox="0 0 640 540" role="img" aria-label="FeatherWing Proto top view. Top header: BAT to amp Vin; EN to a power switch to GND; position 11 (M4 pin 11, HUZZAH32 27) to amp DIN; 10/33 to amp LRC; 6/32 to amp SD. Bottom header: GND to amp and sensor ground; A1 to sensor plus; A2 to sensor S; TX to amp BCLK."></svg></div>
+    <figcaption>Coloured rings mark the nine holes you wire to. Each header pin has two joined holes: the header goes in one, your wire in the other. The two outlined columns at the left look like the wing's 3V and GND rails; the GND rail is a handy place for the amp's ground. Check them with a meter before relying on them.</figcaption>
   </figure>
 </div>
 
@@ -79,6 +79,9 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
     <p><b>Speaker:</b> to the amp's + / − screw terminal. A 1.25 mm plug either gets cut off or goes into a matching socket. Polarity doesn't matter.</p>
     <p><b>Amp GAIN:</b> leave unconnected for 9 dB. For a hard limit on a tiny speaker, connect it to Vin through a 100 kΩ resistor (3 dB). If you change it, run the volume sweep again.</p>
     <p><b>Sensor:</b> a 3-pin header or JST socket wired S / + / − to A2 / A1 / GND keeps the sensor easy to replace.</p>
+    <p><b>Power switch:</b> a slide switch from <b>en</b> to GND turns the board off (closed = off). USB still charges the battery while it's off.</p>
+    <p><b>10 kΩ from amp SD to GND (required with the switch):</b> the amp runs from BAT, so with the board off nothing else holds SD low, and the amp would idle at a couple of mA. This keeps it shut down.</p>
+    <p><b>100 kΩ from A2 to GND (required):</b> fit it in the grid beside the A2 hole. If the sensor comes unplugged, A2 reads 0, which counts as dry, so the alarm sounds. Without the resistor the input floats and might read "wet".</p>
     <p><b>Check first:</b> the header-position mapping follows the standard Feather layout. Before soldering, compare it with Adafruit's pinout diagrams for both boards.</p>
   </div>
 </div>
@@ -103,13 +106,14 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 
   // Used holes. side: top/bot, col, label tier (1 = nearest the board).
   const SIG = [
-    {name:'Amp Vin',  col:'--vin', side:'top', c:6,  tier:1, hole:'bat',            m4:'BAT', esp:'BAT',      to:'MAX98357A Vin (battery must be plugged in)'},
+    {name:'Amp Vin',  col:'--vin', side:'top', c:6,  tier:2, hole:'bat',            m4:'BAT', esp:'BAT',      to:'MAX98357A Vin (battery must be plugged in)'},
+    {name:'Power switch', col:'--sw', side:'top', c:7, tier:1, hole:'en',         m4:'EN',  esp:'EN',       to:'Slide switch to GND (closed = off)'},
     {name:'Amp DIN',  col:'--din', side:'top', c:11, tier:3, hole:'top, 6th from bat', m4:'11', esp:'27',     to:'MAX98357A DIN'},
     {name:'Amp LRC',  col:'--lrc', side:'top', c:12, tier:2, hole:'top, 7th from bat', m4:'10', esp:'33',     to:'MAX98357A LRC'},
-    {name:'Amp SD',   col:'--sd',  side:'top', c:14, tier:1, hole:'top, 9th from bat', m4:'6',  esp:'32',     to:'MAX98357A SD'},
+    {name:'Amp SD',   col:'--sd',  side:'top', c:14, tier:1, hole:'top, 9th from bat', m4:'6',  esp:'32',     to:'MAX98357A SD, plus 10 kΩ from SD to GND'},
     {name:'Ground',   col:'--gnd', side:'bot', c:5,  tier:3, hole:'gnd (or GND rail)', m4:'GND', esp:'GND',   to:'MAX98357A GND, sensor −'},
     {name:'Sensor +', col:'--sp',  side:'bot', c:7,  tier:2, hole:'bottom, 6th (A1)', m4:'A1', esp:'A1 (25)', to:'Sensor + (powered only while reading)'},
-    {name:'Sensor S', col:'--ss',  side:'bot', c:8,  tier:1, hole:'bottom, 7th (A2)', m4:'A2', esp:'A2 (34)', to:'Sensor S'},
+    {name:'Sensor S', col:'--ss',  side:'bot', c:8,  tier:1, hole:'bottom, 7th (A2)', m4:'A2', esp:'A2 (34)', to:'Sensor S, plus 100 kΩ from A2 to GND (required)'},
     {name:'Amp BCLK', col:'--bclk',side:'bot', c:16, tier:1, hole:'tx',             m4:'TX (D1)', esp:'TX (17)', to:'MAX98357A BCLK'}
   ];
 
