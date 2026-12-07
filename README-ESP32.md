@@ -1,0 +1,100 @@
+# Thirsty Tree on the Adafruit HUZZAH32 (ESP32-WROOM)
+
+## Parts
+
+- Adafruit HUZZAH32 (ESP32 Feather)
+- MAX98357A I2S amp breakout and a 4–8 Ω speaker
+- Resistive water sensor (SL067-style, pins S / + / −)
+- LiPo battery in the JST jack
+
+## Wiring
+
+| From | HUZZAH32 pin (silkscreen) | GPIO | Notes |
+|---|---|---|---|
+| Amp **Vin** | **BAT** (needs the battery plugged in, even on USB; see below) | – | Battery voltage is fine for the amp. |
+| Amp **GND** | **GND** | – | |
+| Amp **BCLK** | **TX** | 17 | |
+| Amp **LRC** | **33** | 33 | |
+| Amp **DIN** | **27** | 27 | |
+| Amp **SD** | **32** | 32 | High = amp on. Held low during deep sleep. |
+| Amp **GAIN** | not connected | – | 9 dB. Tie to GND for 12 dB if it's too quiet. |
+| Speaker | amp **+ / −** (screw terminal; see below for a speaker with a plug) | – | |
+| Sensor **+** | **A1** | 25 | Powered only while reading. Held low during deep sleep. |
+| Sensor **S** | **A2** | 34 | Analog input (ADC1). |
+| Sensor **−** | **GND** | – | |
+
+These are the same physical header positions the Feather M4 uses, so one wing or harness
+fits both boards (see "One FeatherWing for both boards" in [README.md](README.md)). LRC, DIN and SD are on the
+short header (27, 33, 32). BCLK is TX on the long header. The sensor pins are A1 and A2. Why these pins:
+- They match the M4's fixed I2S pins position for position.
+- SD and sensor power are on RTC-capable pins, so they can be **held low through deep sleep**.
+  Otherwise they'd float, and the amp's on-board pull-up on SD would switch it on.
+- The sensor reads through ADC1, which still works if Wi-Fi is added later.
+- None of these are boot strapping pins (0, 2, 5, 12, 15) or the LED (13). TX (GPIO17) is free: the USB
+  serial uses GPIO1/3.
+
+**Keep the battery plugged in, even on the bench.** With USB but no battery, BAT carries the charger chip's
+output, which can't supply the amp's current bursts. The amp clicks and buzzes at random note starts,
+which sounds like a digital glitch or a bad speaker but is neither.
+
+**A speaker with a tiny plug:** micro speakers often come with a 1.25 mm-pitch plug (Molex PicoBlade, "JST 1.25").
+The amp has a screw terminal instead. Either cut the plug off, leaving as much wire as you can, strip ~5 mm and screw
+the wires in, or buy a matching pigtail so the speaker stays swappable. Polarity doesn't matter for a single speaker.
+
+## Toolchain (one time; already set up on this Mac)
+
+```sh
+brew install arduino-cli
+arduino-cli config add board_manager.additional_urls \
+  https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index
+arduino-cli core install esp32:esp32        # tested with 3.3.12
+```
+
+No extra libraries are needed. If `/dev/cu.usbserial-*` doesn't appear when the board is
+plugged in, install the Silicon Labs CP210x driver.
+
+## Build and flash
+
+```sh
+./flash.sh esp32 calibrate   # print raw sensor readings once a second
+./flash.sh esp32 volume      # volume sweep to find the speaker's safe max (README.md)
+./flash.sh esp32 test        # alarm with short sleeps: 30 s wet / 20 s dry
+./flash.sh esp32             # alarm with real sleep times: 30 min / 10 min
+./monitor.sh 120             # print serial output for 120 s
+```
+
+The HUZZAH32's USB-serial chip stays connected while the ESP32 sleeps. So flashing works
+at any time (auto-reset wakes the board), and `monitor.sh` keeps printing across wakes.
+Each wake prints the sensor value, the battery voltage and what it decided.
+
+## Bring-up checklist
+
+1. **Calibrate:** run `./flash.sh esp32 calibrate`, then `./monitor.sh`. Dip the sensor in and out of water.
+   Set `DRY_THRESHOLD` in the ESP32 section of `thirsty/config.h`: a reading below it counts as dry.
+   It's set to **150**, from the first calibration on 2026-12-06: dry about 0, barely touching water 176,
+   fully submerged 450–550. Calibrate again if you change the sensor or its wiring, or if it starts
+   giving false alarms. These sensors read lower as their traces corrode.
+2. **Volume:** run `./flash.sh esp32 volume`, then `./monitor.sh 180`. Set `maxVolume` and `volume` in `config.h` from
+   what you hear. See "Speaker safety and the volume sweep" in [README.md](README.md).
+3. **Logic:** run `./flash.sh esp32 test`, then `./monitor.sh 120`. Dry should play and wake ~20 s later.
+   Wet should stay quiet. Going from dry to wet should stop the song at the next wake.
+4. **Song:** listen for wrong notes, or first run `afplay build/alarm.wav` on the Mac after `tests/run.sh unit`.
+   Set the volume and tempo in `config.h` (`volume`, `bpm`). The notes are in `thirsty/src/core/song.h`.
+5. **Sleep current:** measure on battery only, with a meter in series with the battery. The amp and
+   sensor should draw nothing while the board sleeps.
+6. Flash the real version with `./flash.sh esp32`.
+
+## Battery beeps
+
+After the song, the alarm beeps 1–10 times for 10–100% battery. Details are in [README.md](README.md#battery-beeps).
+Check the reading during bring-up: the log shows `battery=...mV (..%, N beeps)`, and the voltage should match a
+meter across the battery to within about 0.1 V.
+
+## Caveats
+
+- **Sleep current:** the HUZZAH32 isn't a true low-power board. Its regulator, battery divider and CP2104
+  give it a sleep current well above a bare ESP32's ~10 µA. Measure it to estimate
+  battery life. Holding SD low against the breakout's pull-up costs a few µA more.
+- **Wake = reboot:** ESP32 deep sleep restarts the program on every wake. That's fine here, since nothing
+  needs to be remembered between wakes.

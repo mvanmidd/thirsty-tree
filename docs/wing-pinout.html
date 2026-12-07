@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thirsty Tree Wing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a bench reference card: exact, calm, nothing decorative.
+IDEA: the FeatherWing Proto itself, drawn as a soldering guide.
+PICTURE: top view of the wing: black mask, gold pads, silkscreen; colored rings on the used holes, leader labels.
+COLOUR and TYPE: white page / near-black at night; the board stays black and gold; one hue per signal; Inter Tight + Inter.
+LAYOUT: title, short orientation note, board figure with label switch, wiring table, notes.
+*/
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#151515,#ececec);--mute:light-dark(#5c5c5c,#a6a6a6);--rule:light-dark(#e2e2e2,#2c2c2c);--chip:light-dark(#f3f3f3,#1e1e1e);
+--vin:#ff5a4e;--gnd:#b9b9b9;--bclk:#35c4ec;--lrc:#b48cff;--din:#3fd98a;--sd:#ffb020;--sp:#ff8fc0;--ss:#eee64f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,5vw,46px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 22px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 14px}
+.lede{max-width:68ch;color:var(--mute);margin:0}
+.lede b{color:var(--ink);font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 10px}
+.tools span{color:var(--mute);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg button{font:500 15px Inter,sans-serif;color:var(--ink);background:none;border:0;padding:0 16px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--bclk);outline-offset:-3px}
+.fig{margin:0}
+.scroll{overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:640px;height:auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:80ch}
+.wl{fill:var(--ink);font:600 12px Inter,sans-serif}
+.ws{fill:var(--mute);font:500 10.5px Inter,sans-serif}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 36px;margin-top:8px}
+.notes p{margin:0;font-size:15px}
+.notes b{font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<div class="band">
+  <h1>Thirsty Tree wing pinout</h1>
+  <p class="lede">One <b>FeatherWing Proto</b> that works on both the <b>Feather M4</b> and the <b>HUZZAH32</b>. Every signal uses the same hole on both boards; only the printed pin names differ. Top view, silkscreen up, as in Adafruit's photo: the <b>bat</b> row on top, the <b>rst</b> row on the bottom.</p>
+
+  <div class="tools">
+    <span id="lblcap">Pin names on the board:</span>
+    <div class="seg" role="group" aria-labelledby="lblcap">
+      <button id="m-wing" data-m="wing" aria-pressed="true">Wing silkscreen</button>
+      <button id="m-m4" data-m="m4" aria-pressed="false">Feather M4</button>
+      <button id="m-esp" data-m="esp" aria-pressed="false">HUZZAH32</button>
+    </div>
+  </div>
+
+  <figure class="fig">
+    <div class="scroll"><svg id="wing" viewBox="0 0 640 540" role="img" aria-label="FeatherWing Proto top view. Top header: BAT to amp Vin; position 11 (M4 pin 11, HUZZAH32 27) to amp DIN; 10/33 to amp LRC; 6/32 to amp SD. Bottom header: GND to amp and sensor ground; A1 to sensor plus; A2 to sensor S; TX to amp BCLK."></svg></div>
+    <figcaption>Coloured rings mark the eight holes you wire to. Each header pin has two joined holes: the header goes in one, your wire in the other. The two outlined columns at the left look like the wing's 3V and GND rails; the GND rail is a handy place for the amp's ground. Check them with a meter before relying on them.</figcaption>
+  </figure>
+</div>
+
+<div class="band" style="padding-top:0">
+  <h2>Wiring</h2>
+  <table class="stack">
+    <thead><tr><th>Signal</th><th>Wing hole</th><th>Feather M4</th><th>HUZZAH32</th><th>Goes to</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+
+<div class="band" style="padding-top:0">
+  <h2>Also on the wing</h2>
+  <div class="notes">
+    <p><b>Speaker:</b> to the amp's + / − screw terminal. A 1.25 mm plug either gets cut off or goes into a matching socket. Polarity doesn't matter.</p>
+    <p><b>Amp GAIN:</b> leave unconnected for 9 dB. For a hard limit on a tiny speaker, connect it to Vin through a 100 kΩ resistor (3 dB). If you change it, run the volume sweep again.</p>
+    <p><b>Sensor:</b> a 3-pin header or JST socket wired S / + / − to A2 / A1 / GND keeps the sensor easy to replace.</p>
+    <p><b>Check first:</b> the header-position mapping follows the standard Feather layout. Before soldering, compare it with Adafruit's pinout diagrams for both boards.</p>
+  </div>
+</div>
+
+<script>
+{
+  const P = 26, X0 = 40, Y0 = 156;              // hole pitch; column 0 / row 0 centre
+  const cx = c => X0 + c * P, cy = r => Y0 + r * P;
+  const COLS = 20;                               // 0-1 and 18-19: middle rows only; 2-17: header columns
+
+  // Silkscreen per header column (2..17). Top header runs c6..c17, bottom header c2..c17.
+  const TOP = {
+    wing: ['bat','en','usb','·','·','·','·','·','·','·','scl','sda'],
+    m4:   ['BAT','EN','USB','13','12','11','10','9','6','5','SCL','SDA'],
+    esp:  ['BAT','EN','USB','13','12','27','33','15','32','14','SCL','SDA']
+  };
+  const BOT = {
+    wing: ['rst','3vo','·','gnd','·','·','·','·','·','·','sck','mo','mi','rx','tx','·'],
+    m4:   ['RST','3V','AR','GND','A0','A1','A2','A3','A4','A5','SCK','MO','MI','RX','TX','·'],
+    esp:  ['RST','3V','·','GND','A0','A1','A2','A3','A4','A5','SCK','MO','MI','RX','TX','21']
+  };
+
+  // Used holes. side: top/bot, col, label tier (1 = nearest the board).
+  const SIG = [
+    {name:'Amp Vin',  col:'--vin', side:'top', c:6,  tier:1, hole:'bat',            m4:'BAT', esp:'BAT',      to:'MAX98357A Vin (battery must be plugged in)'},
+    {name:'Amp DIN',  col:'--din', side:'top', c:11, tier:3, hole:'top, 6th from bat', m4:'11', esp:'27',     to:'MAX98357A DIN'},
+    {name:'Amp LRC',  col:'--lrc', side:'top', c:12, tier:2, hole:'top, 7th from bat', m4:'10', esp:'33',     to:'MAX98357A LRC'},
+    {name:'Amp SD',   col:'--sd',  side:'top', c:14, tier:1, hole:'top, 9th from bat', m4:'6',  esp:'32',     to:'MAX98357A SD'},
+    {name:'Ground',   col:'--gnd', side:'bot', c:5,  tier:3, hole:'gnd (or GND rail)', m4:'GND', esp:'GND',   to:'MAX98357A GND, sensor −'},
+    {name:'Sensor +', col:'--sp',  side:'bot', c:7,  tier:2, hole:'bottom, 6th (A1)', m4:'A1', esp:'A1 (25)', to:'Sensor + (powered only while reading)'},
+    {name:'Sensor S', col:'--ss',  side:'bot', c:8,  tier:1, hole:'bottom, 7th (A2)', m4:'A2', esp:'A2 (34)', to:'Sensor S'},
+    {name:'Amp BCLK', col:'--bclk',side:'bot', c:16, tier:1, hole:'tx',             m4:'TX (D1)', esp:'TX (17)', to:'MAX98357A BCLK'}
+  ];
+
+  const svg = document.getElementById('wing');
+  const css = getComputedStyle(document.documentElement);
+  const hue = v => css.getPropertyValue(v).trim();
+
+  function draw(mode) {
+    const L = X0 - 0.85 * P, R = cx(COLS - 1) + 0.85 * P, T = cy(0) - 0.85 * P, B = cy(8) + 0.85 * P;
+    let s = '';
+    // board
+    s += `<rect x="${L}" y="${T}" width="${R - L}" height="${B - T}" rx="14" fill="#0d0d0d" stroke="#2a2a2a"/>`;
+    // mounting holes
+    s += [[cx(0.5), cy(0.5), 13], [cx(0.5), cy(7.5), 13], [cx(18.5), cy(0.5), 9], [cx(18.5), cy(7.5), 9]]
+      .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#d9b56a"/><circle cx="${x}" cy="${y}" r="${r * 0.62}" fill="var(--bg)"/>`).join('');
+    // silkscreen boxes: header pairs, rails, the main grid outline
+    const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#e8e8e8" stroke-width="0.9" rx="2"/>`;
+    for (let c = 2; c <= 17; c++) {
+      if (c >= 6) s += box(cx(c) - P / 2 + 2, cy(0) - P / 2 + 1, P - 4, 2 * P - 2);
+      if (c !== 4 && c !== 5) s += box(cx(c) - P / 2 + 2, cy(7) - P / 2 + 1, P - 4, 2 * P - 2);
+    }
+    s += box(cx(4) - P / 2 + 2, cy(0) - P / 2 + 1, P - 4, 9 * P - 2);   // 3V rail
+    s += box(cx(5) - P / 2 + 2, cy(0) - P / 2 + 1, P - 4, 9 * P - 2);   // GND rail
+    s += `<line x1="${cx(3) + 5}" y1="${cy(6.6)}" x2="${cx(4) - 6}" y2="${cy(6.2)}" stroke="#e8e8e8" stroke-width="0.9"/>`;
+    // holes
+    for (let c = 0; c < COLS; c++) for (let r = 0; r <= 8; r++) {
+      const header = r <= 1 || r >= 7;
+      if (header && (c < 2 || c > 17)) continue;
+      s += `<circle cx="${cx(c)}" cy="${cy(r)}" r="8.6" fill="#d9b56a"/><circle cx="${cx(c)}" cy="${cy(r)}" r="4.2" fill="#0d0d0d"/>`;
+    }
+    // silkscreen pin names
+    const lab = (x, y, t) => `<text x="${x}" y="${y}" fill="#f2f2f2" font-family="Inter,sans-serif" font-size="7.4" font-weight="600" text-anchor="middle">${t}</text>`;
+    TOP[mode].forEach((t, i) => s += lab(cx(6 + i), cy(0.5) + 2.6, t));
+    BOT[mode].forEach((t, i) => s += lab(cx(2 + i), cy(7.5) + 2.6, t));
+    s += `<text x="${cx(18.5)}" y="${cy(1.38)}" fill="#f2f2f2" font-family="Inter,sans-serif" font-size="9" font-weight="600" text-anchor="middle">proto</text>`;
+    // used holes + leader labels
+    for (const g of SIG) {
+      const col = hue(g.col), x = cx(g.c), top = g.side === 'top';
+      const r0 = top ? 0 : 7;
+      s += `<rect x="${x - 11.5}" y="${cy(r0) - 11.5}" width="23" height="${P + 23}" rx="11.5" fill="none" stroke="${col}" stroke-width="3"/>`;
+      const edge = top ? cy(r0) - 11.5 : cy(r0 + 1) + 11.5;
+      const ty = top ? T - 18 - (g.tier - 1) * 40 : B + 30 + (g.tier - 1) * 40;
+      s += `<line x1="${x}" y1="${edge}" x2="${x}" y2="${top ? ty + 6 : ty - 14}" stroke="${col}" stroke-width="2"/>`;
+      s += `<circle cx="${x}" cy="${top ? ty + 6 : ty - 14}" r="3" fill="${col}"/>`;
+      s += `<text class="wl" x="${x + 8}" y="${top ? ty - 6 : ty - 10}">${g.name}</text>`;
+      const sub = g.m4 === g.esp ? `Both boards: ${g.m4}` : `M4 ${g.m4} · HUZZAH32 ${g.esp}`;
+      s += `<text class="ws" x="${x + 8}" y="${top ? ty + 8 : ty + 4}">${sub}</text>`;
+    }
+    svg.innerHTML = s;
+  }
+
+  document.getElementById('rows').innerHTML = SIG.map(g =>
+    `<tr><td><span class="dot" style="background:var(${g.col})"></span>${g.name}</td><td>${g.hole}</td><td>${g.m4}</td><td>${g.esp}</td><td>${g.to}</td></tr>`).join('');
+
+  let mode = 'wing';
+  try { mode = localStorage.getItem('wing-labels') || 'wing'; } catch (e) {}
+  if (!TOP[mode]) mode = 'wing';
+  const btns = document.querySelectorAll('.seg button');
+  const set = m => {
+    mode = m;
+    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+    try { localStorage.setItem('wing-labels', m); } catch (e) {}
+    draw(m);
+  };
+  btns.forEach(b => b.addEventListener('click', () => set(b.dataset.m)));
+  set(mode);
+}
+</script>
+</body>
+</html>
