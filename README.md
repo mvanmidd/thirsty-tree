@@ -12,6 +12,8 @@ Both stay off while the board sleeps.
 
 ![The finished build: the water sensor glued to a wooden stick, wired to a Feather with the FeatherWing on top carrying the speaker, the MAX98357A amp and the power switch, with the battery underneath.](docs/build.jpg)
 
+![Closer view of the stack: the FeatherWing Proto carries the speaker, the blue MAX98357A amp breakout and the slide power switch, on top of the Feather. The sensor is on a plastic strip with a metal bracket base.](docs/build-boards.jpg)
+
 One Arduino sketch builds for two boards:
 - **Adafruit HUZZAH32 (ESP32-WROOM):** see [README-ESP32.md](README-ESP32.md)
 - **Adafruit Feather M4 Express (SAMD51):** see [README-M4.md](README-M4.md)
