@@ -10,6 +10,8 @@ A battery-powered water alarm for the Christmas tree stand. Each time it wakes, 
 The sensor gets power only for the ~50 ms of each reading. The amp is powered down except while the song plays.
 Both stay off while the board sleeps.
 
+![The finished build: the water sensor glued to a wooden stick, wired to a Feather with the FeatherWing on top carrying the speaker, the MAX98357A amp and the power switch, with the battery underneath.](docs/build.jpg)
+
 One Arduino sketch builds for two boards:
 - **Adafruit HUZZAH32 (ESP32-WROOM):** see [README-ESP32.md](README-ESP32.md)
 - **Adafruit Feather M4 Express (SAMD51):** see [README-M4.md](README-M4.md)
