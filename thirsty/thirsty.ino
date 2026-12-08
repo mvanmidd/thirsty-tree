@@ -4,6 +4,7 @@
 // Each wake: read the water sensor (powered only while reading).
 //   wet -> sleep 30 min
 //   dry -> recheck after 2 s; if still dry, play the song and sleep 10 min
+// Then (ESP32, if thirsty/secrets.h exists) log the wake to a Google Sheet over Wi-Fi.
 // Settings and pins: config.h. Behavior: src/core/. Board glue: src/board_*.cpp.
 
 #include "config.h"
@@ -47,6 +48,7 @@ void loop() {
 #else
 void loop() {
   Result r = runOnce(*board, CONFIG);
+  boardReport(r);         // after the song, so logging never delays the alarm
   boardSleep(r.sleepS);   // ESP32 reboots on wake; M4 continues here and loops
 }
 #endif

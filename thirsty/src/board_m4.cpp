@@ -51,6 +51,8 @@ Board &boardInit() {
   return board;
 }
 
+void boardReport(const Result &) {}   // no Wi-Fi on the M4
+
 // Pin levels are kept in standby, so the amp (SD) and sensor power stay low while asleep.
 void boardSleep(uint32_t seconds) {
   Serial.flush();

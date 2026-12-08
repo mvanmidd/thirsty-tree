@@ -25,8 +25,11 @@ One Arduino sketch builds for two boards:
 | `thirsty/config.h` | Settings and pins for each board. **Edit this one.** |
 | `thirsty/src/core/` | Shared, board-independent code: sensor reading, wake logic, song data, synthesizer |
 | `thirsty/src/board_esp32.cpp`, `board_m4.cpp` | Per-board code: ADC, I2S output, amp/sensor pins, sleep |
+| `thirsty/src/sheet_esp32.cpp` | ESP32 only: logs each wake to a Google Sheet (see [README-ESP32.md](README-ESP32.md#google-sheet-logging)) |
+| `thirsty/secrets.h` | Wi-Fi and Sheet URL, gitignored. Copy `secrets.example.h` to make it. |
 | `flash.sh <esp32\|m4> [test\|calibrate\|volume\|diag\|build]` | Compile and upload (`diag`: beeps at 3 sample rates with underrun counts) |
 | `monitor.sh [secs]` | Print serial output |
+| `case/` | 3D-printable case for the HUZZAH32 build (STL, with a render) |
 | `tests/run.sh [unit]` | Host unit tests for the shared code, then builds every board/mode combination |
 
 ## Tests

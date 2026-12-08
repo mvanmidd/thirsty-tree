@@ -32,7 +32,7 @@ short header (27, 33, 32). BCLK is TX on the long header. The sensor pins are A1
 - They match the M4's fixed I2S pins position for position.
 - SD and sensor power are on RTC-capable pins, so they can be **held low through deep sleep**.
   Otherwise they'd float, and the amp's on-board pull-up on SD would switch it on.
-- The sensor reads through ADC1, which still works if Wi-Fi is added later.
+- The sensor and battery read through ADC1, which keeps working while Wi-Fi is on (ADC2 doesn't).
 - None of these are boot strapping pins (0, 2, 5, 12, 15) or the LED (13). TX (GPIO17) is free: the USB
   serial uses GPIO1/3.
 
@@ -100,6 +100,33 @@ Each wake prints the sensor value, the battery voltage and what it decided.
 After the song, the alarm beeps 1–10 times for 10–100% battery. Details are in [README.md](README.md#battery-beeps).
 Check the reading during bring-up: the log shows `battery=...mV (..%, N beeps)`, and the voltage should match a
 meter across the battery to within about 0.1 V.
+
+## Google Sheet logging
+
+After each wake (after the song, so the alarm is never delayed), the board joins Wi-Fi and POSTs one
+JSON row to the Apps Script web app. Test builds (`./flash.sh esp32 test`) log too, every 20–30 s,
+which is a quick way to check it:
+
+```json
+{"batRaw":3987,"batPct":82,"waterSensor":208,"alert":0,"other":""}
+```
+
+- No `time`: the board has no clock across deep sleep, so the Apps Script stamps each row.
+- `batRaw` is the battery in millivolts, `waterSensor` is the reading the decision used (the recheck if
+  there was one), and `alert` is 1 if the alarm sounded (dry or sensor fault).
+- It's best effort: one try, Wi-Fi timeout 10 s, HTTP timeout 10 s, no retries. A failure only costs
+  that row. Serial shows `sheet: logged 302 (...ms)` or `sheet: failed ...`.
+- Apps Script answers the POST with a 302 redirect after `doPost` has run. The board doesn't follow
+  it, which saves a second TLS connection, and counts 302 as success.
+
+**Setup:** copy `thirsty/secrets.example.h` to `thirsty/secrets.h` and fill in `WIFI_SSID`, `WIFI_PASSWORD`
+and `SHEET_URL` (the deployment's `/exec` URL). It's gitignored. Without it the alarm builds and runs
+as before with no logging. If you redeploy the script as a *new* deployment, its URL changes; editing
+the existing deployment to a new version keeps it.
+
+**Battery cost:** each wake stays awake about 2–4 s longer with the radio at ~100+ mA, roughly 0.15 mAh.
+At 48 wet wakes a day plus the 10-minute dry wakes, that's about 8–10 mAh/day on top of the 15–30
+mAh/day estimated before, so expect roughly 25–40% shorter battery life. Delete `secrets.h` to turn it off.
 
 ## Caveats
 

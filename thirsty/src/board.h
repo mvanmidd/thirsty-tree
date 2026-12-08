@@ -4,3 +4,4 @@
 
 Board &boardInit();                    // called once per boot
 void boardSleep(uint32_t seconds);     // ESP32: never returns (wake = reboot). M4: returns on wake.
+void boardReport(const Result &r);     // ESP32: best-effort row in the Google Sheet. M4: nothing.
