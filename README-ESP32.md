@@ -104,7 +104,7 @@ meter across the battery to within about 0.1 V.
 ## Google Sheet logging
 
 After each wake (after the song, so the alarm is never delayed), the board joins Wi-Fi and POSTs one
-JSON row to the Apps Script web app. Test builds (`./flash.sh esp32 test`) log too, every 20–30 s,
+JSON row to the Apps Script web app, which appends it to the [log spreadsheet](https://docs.google.com/spreadsheets/d/1RZCgp8kiH8AOD3yU9vFG7lUnvFsNqo1OyeQ7XTvI_yc/edit?gid=0#gid=0). Test builds (`./flash.sh esp32 test`) log too, every 20–30 s,
 which is a quick way to check it:
 
 ```json
