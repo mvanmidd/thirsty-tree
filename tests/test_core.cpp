@@ -508,6 +508,22 @@ static void testLowBattery() {
   }
 }
 
+static void testShouldLog() {
+  // Every wake when every <= 1.
+  for (uint32_t w = 0; w < 10; w++) CHECK(shouldLog(w, 1, false, false), "every=1 wake %u", w);
+  CHECK(shouldLog(5, 0, false, false), "every=0 treated as every wake");
+  // Every 4th quiet wake, starting with the first.
+  int logged = 0;
+  for (uint32_t w = 0; w < 12; w++) logged += shouldLog(w, 4, false, false);
+  CHECK(logged == 3, "every=4: %d of 12 quiet wakes logged", logged);
+  CHECK(shouldLog(0, 4, false, false), "first wake always logs");
+  CHECK(!shouldLog(1, 4, false, false), "quiet off-cycle wake skipped");
+  // Alarms always log; so does the first quiet wake after an alarm.
+  CHECK(shouldLog(1, 4, true, false), "alarm logs off-cycle");
+  CHECK(shouldLog(2, 4, true, true), "continuing alarm logs");
+  CHECK(shouldLog(3, 4, false, true), "end of alarm logs off-cycle");
+}
+
 int main() {
   testSong();
   testSynth();
@@ -517,6 +533,7 @@ int main() {
   testDiag();
   testFailSafe();
   testLowBattery();
+  testShouldLog();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

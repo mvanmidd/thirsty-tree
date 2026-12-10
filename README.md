@@ -14,8 +14,11 @@ Both stay off while the board sleeps.
 
 ![Closer view of the stack: the FeatherWing Proto carries the speaker, the blue MAX98357A amp breakout and the slide power switch, on top of the Feather. The sensor is on a plastic strip with a metal bracket base.](docs/build-boards.jpg)
 
-One Arduino sketch builds for two boards:
-- **Adafruit HUZZAH32 (ESP32-WROOM):** see [README-ESP32.md](README-ESP32.md)
+One Arduino sketch builds for three boards:
+- **Adafruit ESP32-S2 Feather:** see [README-S2.md](README-S2.md). The low-power choice: under 0.1 mA asleep
+  (measured), versus about 6 mA for the HUZZAH32.
+- **Adafruit HUZZAH32 (ESP32-WROOM):** see [README-ESP32.md](README-ESP32.md). Works, but draws about 6 mA asleep,
+  so a 350 mAh cell lasts only about 2½ days.
 - **Adafruit Feather M4 Express (SAMD51):** see [README-M4.md](README-M4.md)
 
 ## Layout
@@ -25,9 +28,9 @@ One Arduino sketch builds for two boards:
 | `thirsty/config.h` | Settings and pins for each board. **Edit this one.** |
 | `thirsty/src/core/` | Shared, board-independent code: sensor reading, wake logic, song data, synthesizer |
 | `thirsty/src/board_esp32.cpp`, `board_m4.cpp` | Per-board code: ADC, I2S output, amp/sensor pins, sleep |
-| `thirsty/src/sheet_esp32.cpp` | ESP32 only: logs each wake to the [log spreadsheet](https://docs.google.com/spreadsheets/d/1RZCgp8kiH8AOD3yU9vFG7lUnvFsNqo1OyeQ7XTvI_yc/edit?gid=0#gid=0) (see [README-ESP32.md](README-ESP32.md#google-sheet-logging)) |
+| `thirsty/src/sheet_esp32.cpp` | ESP32 and S2 only: logs each wake to the [log spreadsheet](https://docs.google.com/spreadsheets/d/1RZCgp8kiH8AOD3yU9vFG7lUnvFsNqo1OyeQ7XTvI_yc/edit?gid=0#gid=0) (see [README-ESP32.md](README-ESP32.md#google-sheet-logging)) |
 | `thirsty/secrets.h` | Wi-Fi and Sheet URL, gitignored. Copy `secrets.example.h` to make it. |
-| `flash.sh <esp32\|m4> [test\|calibrate\|volume\|diag\|build]` | Compile and upload (`diag`: beeps at 3 sample rates with underrun counts) |
+| `flash.sh <esp32\|s2\|m4> [test\|calibrate\|volume\|diag\|build]` | Compile and upload (`diag`: beeps at 3 sample rates with underrun counts) |
 | `monitor.sh [secs]` | Print serial output |
 | `case/` | 3D-printable case for the HUZZAH32 build (STL, with a render) |
 | `tests/run.sh [unit]` | Host unit tests for the shared code, then builds every board/mode combination |
@@ -35,7 +38,7 @@ One Arduino sketch builds for two boards:
 ## Tests
 
 ```sh
-tests/run.sh          # unit tests + 6 firmware builds (~1 min)
+tests/run.sh          # unit tests + 15 firmware builds (3 boards x 5 modes, a few minutes)
 tests/run.sh unit     # unit tests only (a few seconds)
 afplay build/alarm.wav # hear exactly what the boards will play: song + battery beeps at 50%
 ```
@@ -49,36 +52,37 @@ The unit tests run the shared code on the Mac against a fake board. They check:
 - the battery voltage maps to the right number of beeps (counted in the rendered audio)
 - `maxVolume` caps playback, and the volume sweep gets louder step by step with quiet announcement beeps
 - fail-safe: shorted, leaking or flickering sensors sound the alarm, and a low battery warns even when wet
+- Sheet logging: every Nth wake, plus every alarm and the first quiet wake after one
 
 They can't check pin behavior during real sleep or the audio hardware. That needs a board
 (see the bring-up checklist in each board's README).
 
-## One FeatherWing for both boards
+## One FeatherWing for all boards
 
-The two boards use the same physical header positions for every signal, so a single wing or wiring harness
-works on either. The printed labels differ.
+The boards use the same physical header positions for every signal, so a single wing or wiring harness
+works on any of them. The printed labels differ.
 
 There's a drawn pinout of the FeatherWing Proto with every hole labelled in `docs/wing-pinout.html`
 (open it in a browser), also published at https://claude.ai/artifact/9L8awi1z4Bd97FQBGbFytp.
 
-| Signal | Wing / header position | Feather M4 label | HUZZAH32 label (GPIO) |
-|---|---|---|---|
-| Amp Vin | BAT | BAT | BAT |
-| Ground (amp, sensor −) | GND | GND | GND |
-| Amp BCLK | long header, TX | TX (D1) | TX (17) |
-| Amp LRC | short header, 7th from BAT | 10 | 33 |
-| Amp DIN | short header, 6th from BAT | 11 | 27 |
-| Amp SD | short header, 9th from BAT | 6 | 32 |
-| Sensor + | long header, A1 | A1 | A1 (25) |
-| Sensor S | long header, A2 | A2 | A2 (34) |
+| Signal | Wing / header position | Feather M4 label | HUZZAH32 label (GPIO) | ESP32-S2 label (GPIO) |
+|---|---|---|---|---|
+| Amp Vin | BAT | BAT | BAT | BAT |
+| Ground (amp, sensor −) | GND | GND | GND | GND |
+| Amp BCLK | long header, TX | TX (D1) | TX (17) | TX (39) |
+| Amp LRC | short header, 7th from BAT | 10 | 33 | 10 (10) |
+| Amp DIN | short header, 6th from BAT | 11 | 27 | 11 (11) |
+| Amp SD | short header, 9th from BAT | 6 | 32 | 6 (6) |
+| Sensor + | long header, A1 | A1 | A1 (25) | A1 (17) |
+| Sensor S | long header, A2 | A2 | A2 (34) | A2 (16) |
 | 100 kΩ resistor | from A2 to GND, on the wing | | |
 | 10 kΩ resistor | from amp SD to GND, on the wing | | |
-| Power switch | en to GND (closed = off) | EN | EN |
+| Power switch | en to GND (closed = off) | EN | EN | EN |
 
 Short header order, starting at BAT: BAT, EN, USB, then M4 13/12/11/10/9/6/5/SCL/SDA =
-HUZZAH32 13/12/27/33/15/32/14/SCL/SDA. Before ordering a PCB, check this against Adafruit's pinout diagrams.
+HUZZAH32 13/12/27/33/15/32/14/SCL/SDA = S2 13/12/11/10/9/6/5/SCL/SDA. Before ordering a PCB, check this against Adafruit's pinout diagrams.
 
-The battery voltage is read through each board's own internal divider, so it needs no wing pin. The amp
+The battery voltage is read through each board's own divider (or, on the S2, its fuel-gauge chip), so it needs no wing pin. The amp
 and sensor are held off during sleep on both boards, so the amp and sensor power lines need no pull resistors.
 The sensor input does need one: a 100 kΩ resistor from A2 to GND, so a disconnected sensor sets off the alarm (see
 [Failing safe](#failing-safe)).

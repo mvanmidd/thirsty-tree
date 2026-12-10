@@ -89,3 +89,8 @@ void audioDiagnostics(Board &b, const Config &c);
 // alarm if it's still dry, or if either check saw a fault. Otherwise warn if the battery is low.
 // Returns how long to sleep. Leaves the sensor and amp powered off.
 Result runOnce(Board &b, const Config &c);
+
+// Whether this wake goes to the Google Sheet: every `every`th wake (wake 0, the first after
+// power-on or a flash, always logs), plus any wake that alarms or whose alarm state differs
+// from the last logged one, so the start and end of each dry spell are always recorded.
+bool shouldLog(uint32_t wake, int every, bool alarm, bool lastLoggedAlarm);

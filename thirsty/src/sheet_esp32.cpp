@@ -7,6 +7,7 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include "board.h"
+#include "../config.h"
 
 #if __has_include("../secrets.h")
 #include "../secrets.h"
@@ -18,6 +19,10 @@ namespace {
 const uint32_t WIFI_TIMEOUT_MS = 10000;
 const uint32_t HTTP_TIMEOUT_MS = 10000;
 
+// Kept in RTC memory through deep sleep; reset on power-on and flashing.
+RTC_DATA_ATTR uint32_t wakeCount = 0;
+RTC_DATA_ATTR bool lastLoggedAlarm = false;
+
 void off() {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -25,6 +30,12 @@ void off() {
 }  // namespace
 
 void boardReport(const Result &r) {
+  uint32_t wake = wakeCount++;
+  if (!shouldLog(wake, LOG_EVERY_N_WAKES, r.alarm, lastLoggedAlarm)) {
+    Serial.printf("sheet: skipped (wake %lu, logging every %d)\n", (unsigned long)wake, LOG_EVERY_N_WAKES);
+    return;
+  }
+  lastLoggedAlarm = r.alarm;   // best effort: counts as logged even if the POST fails
   uint32_t start = millis();
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);

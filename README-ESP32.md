@@ -124,14 +124,20 @@ and `SHEET_URL` (the deployment's `/exec` URL). It's gitignored. Without it the 
 as before with no logging. If you redeploy the script as a *new* deployment, its URL changes; editing
 the existing deployment to a new version keeps it.
 
-**Battery cost:** each wake stays awake about 2–4 s longer with the radio at ~100+ mA, roughly 0.15 mAh.
-At 48 wet wakes a day plus the 10-minute dry wakes, that's about 8–10 mAh/day on top of the 15–30
-mAh/day estimated before, so expect roughly 25–40% shorter battery life. Delete `secrets.h` to turn it off.
+**Battery cost:** a logged wake takes about 5 s with the radio at ~100+ mA, roughly 0.15 mAh, or about 7–10
+mAh/day at one row per 30 minutes. On the HUZZAH32 that's small next to its ~145 mAh/day sleep draw (see
+Caveats). `LOG_EVERY_N_WAKES` in `config.h` logs only every Nth wake, plus every alarm and the first quiet
+wake after one. Delete `secrets.h` to turn logging off.
 
 ## Caveats
 
-- **Sleep current:** the HUZZAH32 isn't a true low-power board. Its regulator, battery divider and CP2104
-  give it a sleep current well above a bare ESP32's ~10 µA. Measure it to estimate
-  battery life. Holding SD low against the breakout's pull-up costs a few µA more.
+- **Sleep current: about 6 mA, measured 2026-12-09.** That empties a 350 mAh cell in about 2½ days, which matches
+  the logged battery curve. It's the board, not the firmware or the wing:
+  - it read 6 mA with the wing removed, and with a sketch that does nothing but deep sleep;
+  - holding EN low (the power switch) drops it to 0, so the draw is on the 3.3 V rail, most likely the CP2104
+    USB-serial chip, which the ESP32 can't switch off.
+
+  For battery use, prefer the ESP32-S2 Feather ([README-S2.md](README-S2.md)). On this board, the options are a
+  much bigger battery, or a TPL5111 timer driving EN so the board is fully off between wakes.
 - **Wake = reboot:** ESP32 deep sleep restarts the program on every wake. That's fine here, since nothing
   needs to be remembered between wakes.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Print serial output from the board for N seconds (default 60). Ctrl-C to stop early.
-# Finds the HUZZAH32 (/dev/cu.usbserial-*) or Feather M4 (/dev/cu.usbmodem*).
+# Finds the HUZZAH32 (/dev/cu.usbserial-*) or a native-USB board (M4, ESP32-S2: /dev/cu.usbmodem*).
 # Usage: ./monitor.sh [seconds] [baud]   (override port with PORT=/dev/cu.xxx)
 SECS="${1:-60}"; BAUD="${2:-115200}"
 end=$(( $(date +%s) + SECS ))

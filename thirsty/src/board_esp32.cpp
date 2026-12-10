@@ -5,8 +5,110 @@
 #include <esp_sleep.h>
 #include "../config.h"
 #include "board.h"
+#ifdef BATTERY_FUEL_GAUGE
+#include <Wire.h>
+#include <Adafruit_MAX1704X.h>
+#endif
 
 namespace {
+
+#ifdef BATTERY_FUEL_GAUGE
+// The ESP32-S2 Feather reads the battery from an I2C fuel gauge: an LC709203F on older boards,
+// a MAX17048 on boards made since mid-2023. Use whichever answers. The gauge is powered from the
+// battery; the I2C pull-ups are on the switched PIN_I2C_POWER rail, which the core turns on at boot.
+Adafruit_MAX17048 max17;
+
+// LC709203F, minimal: Adafruit's library fails its setup writes on this board, and the voltage is
+// all we need. Writes carry a CRC-8 (poly 0x07) over address, command and data. The chip may
+// NACK the first transfer while it wakes, so writes are retried.
+const uint8_t LC_ADDR = 0x0B;
+uint8_t lcCrc(const uint8_t *d, int n) {
+  uint8_t crc = 0;
+  for (int i = 0; i < n; i++) {
+    crc ^= d[i];
+    for (int b = 0; b < 8; b++) crc = crc & 0x80 ? (crc << 1) ^ 0x07 : crc << 1;
+  }
+  return crc;
+}
+bool lcWrite(uint8_t cmd, uint16_t v) {
+  uint8_t d[4] = {(uint8_t)(LC_ADDR << 1), cmd, (uint8_t)v, (uint8_t)(v >> 8)};
+  for (int attempt = 0; attempt < 3; attempt++) {
+    Wire.beginTransmission(LC_ADDR);
+    Wire.write(cmd);
+    Wire.write(d[2]);
+    Wire.write(d[3]);
+    Wire.write(lcCrc(d, 4));
+    if (Wire.endTransmission() == 0) return true;
+    delay(5);
+  }
+  return false;
+}
+int lcReadMv() {
+  for (int attempt = 0; attempt < 3; attempt++) {
+    Wire.beginTransmission(LC_ADDR);
+    Wire.write(0x09);                                   // cell voltage, mV
+    if (Wire.endTransmission(false) == 0 && Wire.requestFrom(LC_ADDR, (uint8_t)3) == 3) {
+      uint8_t lo = Wire.read(), hi = Wire.read();
+      Wire.read();                                      // CRC, not checked
+      return lo | hi << 8;
+    }
+    delay(5);
+  }
+  return 0;
+}
+bool lcBegin() {
+  Wire.beginTransmission(LC_ADDR);
+  if (Wire.endTransmission() != 0 && (delay(5), Wire.beginTransmission(LC_ADDR), Wire.endTransmission() != 0))
+    return false;
+  bool ok = lcWrite(0x15, 0x0001);                      // power mode: operational (it may be asleep)
+  if (!ok) Serial.println("fuel gauge: LC709203F power-mode write failed");
+  return true;                                          // try reading the voltage anyway
+}
+enum { GAUGE_UNKNOWN, GAUGE_NONE, GAUGE_LC, GAUGE_MAX } gauge = GAUGE_UNKNOWN;
+
+int fuelGaugeMv() {
+  if (gauge == GAUGE_UNKNOWN) {
+    delay(10);   // let the switched I2C pull-ups come up
+    Wire.begin();
+    gauge = GAUGE_NONE;
+    for (int attempt = 0; attempt < 3 && gauge == GAUGE_NONE; attempt++) {   // first try can fail
+      if (max17.begin(&Wire)) gauge = GAUGE_MAX;
+      else if (lcBegin()) gauge = GAUGE_LC;
+      else delay(50);
+    }
+    Serial.printf("fuel gauge: %s\n", gauge == GAUGE_MAX ? "MAX17048" : gauge == GAUGE_LC ? "LC709203F" : "none found");
+    if (gauge == GAUGE_NONE) {
+      Serial.print("I2C devices:");
+      for (uint8_t a = 1; a < 127; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a);
+      }
+      Serial.println();
+    }
+  }
+  int mv = 0;
+  if (gauge == GAUGE_MAX) {
+    float v = max17.cellVoltage();
+    mv = isnan(v) ? 0 : (int)(v * 1000 + 0.5f);
+  } else if (gauge == GAUGE_LC) {
+    mv = lcReadMv();
+  }
+  return mv;
+}
+
+// Turn the NeoPixel / STEMMA QT power off for sleep. The core turned it on at boot; the "on"
+// level differs between board revisions, so read it back and drive the opposite.
+void boardPowerOffForSleep() {
+  bool on = digitalRead(PIN_I2C_POWER);
+  gpio_hold_dis((gpio_num_t)PIN_I2C_POWER);
+  digitalWrite(PIN_I2C_POWER, !on);
+  gpio_hold_en((gpio_num_t)PIN_I2C_POWER);
+  gpio_hold_dis((gpio_num_t)NEOPIXEL_POWER);   // early revisions: separate NeoPixel power pin
+  pinMode(NEOPIXEL_POWER, OUTPUT);
+  digitalWrite(NEOPIXEL_POWER, LOW);
+  gpio_hold_en((gpio_num_t)NEOPIXEL_POWER);
+}
+#endif
 
 volatile long underruns = 0;
 
@@ -34,7 +136,11 @@ class Esp32Board : public Board {
  public:
   void sensorPower(bool on) override { drive(PIN_SENSOR_PWR, on); }
   int adcRead() override { return analogRead(PIN_SENSOR_SIG); }
+#ifdef BATTERY_FUEL_GAUGE
+  int batteryMv() override { return fuelGaugeMv(); }
+#else
   int batteryMv() override { return analogReadMilliVolts(PIN_VBAT) * 2; }
+#endif
   void delayMs(uint32_t ms) override { delay(ms); }
   void log(const char *line) override { Serial.println(line); }
   bool audioBegin(uint32_t rate) override {
@@ -75,6 +181,14 @@ Esp32Board board;
 
 Board &boardInit() {
   Serial.begin(115200);
+#if defined(BATTERY_FUEL_GAUGE) && (defined(TEST_MODE) || defined(CALIBRATE) || defined(VOLUME_SWEEP) || defined(AUDIO_DIAG))
+  // Native USB: the port reappears on each boot. Give the monitor a moment to reconnect.
+  for (uint32_t t = millis(); !Serial && millis() - t < 3000;) delay(10);
+#endif
+#ifdef BATTERY_FUEL_GAUGE
+  gpio_hold_dis((gpio_num_t)PIN_I2C_POWER);     // released from the sleep hold; the core set it on
+  gpio_hold_dis((gpio_num_t)NEOPIXEL_POWER);
+#endif
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_SENSOR_SIG, ADC_11db);   // full 0-3.3 V range
   drive(PIN_AMP_SD, false);
@@ -84,9 +198,19 @@ Board &boardInit() {
 }
 
 void boardSleep(uint32_t seconds) {
+#ifdef FLASH_WINDOW_MS
+  if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER && millis() < FLASH_WINDOW_MS) {
+    Serial.printf("reset/power-on: staying awake %lu s for flashing\n",
+                  (unsigned long)((FLASH_WINDOW_MS - millis()) / 1000));
+    while (millis() < FLASH_WINDOW_MS) delay(100);   // ./flash.sh's upload resets us from here
+  }
+#endif
   Serial.flush();
   holdLow(PIN_SENSOR_PWR);
   holdLow(PIN_AMP_SD);
+#ifdef BATTERY_FUEL_GAUGE
+  boardPowerOffForSleep();
+#endif
   gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
   esp_deep_sleep_start();   // wakes by rebooting into setup()

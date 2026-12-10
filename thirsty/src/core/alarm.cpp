@@ -219,3 +219,8 @@ Result runOnce(Board &b, const Config &c) {
   b.log(line);
   return r;
 }
+
+bool shouldLog(uint32_t wake, int every, bool alarm, bool lastLoggedAlarm) {
+  if (alarm || alarm != lastLoggedAlarm) return true;
+  return every <= 1 || wake % (uint32_t)every == 0;
+}

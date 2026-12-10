@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compile and upload the alarm.
-# Usage: ./flash.sh <esp32|m4> [mode]
+# Usage: ./flash.sh <esp32|s2|m4> [mode]   (esp32 = HUZZAH32, s2 = ESP32-S2 Feather)
 #   (no mode)  the alarm with real sleep times (30 min wet / 10 min dry)
 #   test       short sleeps (30 s wet / 20 s dry); on the M4 the sleep is faked so USB stays up
 #   calibrate  print the raw sensor reading once a second
@@ -15,6 +15,7 @@ usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 BOARD="${1:-}"; MODE="${2:-}"
 case "$BOARD" in
   esp32) FQBN="esp32:esp32:featheresp32"; VID="0x10c4" ;;          # HUZZAH32: CP2104 USB-serial
+  s2) FQBN="esp32:esp32:adafruit_feather_esp32s2"; VID="0x239a 0x303a" ;;  # native USB: app / ROM bootloader
   m4) FQBN="adafruit:samd:adafruit_feather_m4"; VID="0x239a" ;;    # Feather M4: native USB (Adafruit)
   *) usage ;;
 esac
@@ -37,12 +38,15 @@ find_port() {
   arduino-cli board list --format json | VID="$VID" python3 -c '
 import json, os, sys
 for p in json.load(sys.stdin).get("detected_ports", []):
-    if p["port"].get("properties", {}).get("vid", "").lower() == os.environ["VID"]:
+    if p["port"].get("properties", {}).get("vid", "").lower() in os.environ["VID"].split():
         print(p["port"]["address"]); break'
 }
 PORT="${PORT:-$(find_port)}"
 if [ -z "$PORT" ]; then
-  if [ "$BOARD" = m4 ]; then
+  if [ "$BOARD" = s2 ]; then
+    echo ">>> No ESP32-S2 Feather on USB. It's off USB while asleep: hold BOOT, tap RESET, release"
+    echo ">>> BOOT (ROM bootloader), then press RESET after the upload. Waiting 60 s..."
+  elif [ "$BOARD" = m4 ]; then
     echo ">>> No Feather M4 on USB. It's off USB while asleep: double-tap RESET (LED pulses) to"
     echo ">>> enter the bootloader. Waiting 60 s..."
   else

@@ -11,11 +11,33 @@
 #define DRY_SLEEP_S (10 * 60)
 #endif
 
+// Google Sheet logging (ESP32 boards with thirsty/secrets.h): log every Nth wake, plus any wake
+// that alarms or whose alarm state differs from the last logged one. 1 = every wake. Each logged
+// wake costs ~0.15 mAh (Wi-Fi); an unlogged wake costs very little.
+#define LOG_EVERY_N_WAKES 1
+
 // ---------- per board ----------
-// Both boards use the same physical Feather header positions, so one FeatherWing (or one
-// set of wires) works on either: TX = BCLK, 10/33 = LRC, 11/27 = DIN, 6/32 = SD, A1 = sensor +,
-// A2 = sensor S. The M4's I2S pins are fixed; the ESP32's were chosen to match them.
-#if defined(ARDUINO_ARCH_ESP32)          // Adafruit HUZZAH32 (ESP32-WROOM-32)
+// All boards use the same physical Feather header positions, so one FeatherWing (or one
+// set of wires) works on any of them: TX = BCLK, 10/33 = LRC, 11/27 = DIN, 6/32 = SD,
+// A1 = sensor +, A2 = sensor S. The M4's I2S pins are fixed; the others were chosen to match.
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S2)   // Adafruit ESP32-S2 Feather (product 5000)
+#define BOARD_NAME "ESP32-S2 Feather"
+// Calibrated 2026-12-09 in tap water: dry 0, submerged 630-990, a water film clinging to the
+// traces 120-165. Kept at the HUZZAH32's 150 (higher values gave false alarms in tree water).
+#define DRY_THRESHOLD 150
+#define PIN_SENSOR_PWR 17                 // A1    sensor +   (RTC pin: held low in deep sleep)
+#define PIN_SENSOR_SIG 16                 // A2    sensor S   (ADC2: read before Wi-Fi starts)
+#define PIN_AMP_SD 6                      // D6    amp SD     (RTC pin: held low in deep sleep)
+#define PIN_I2S_BCLK 39                   // TX    amp BCLK
+#define PIN_I2S_LRC 10                    // D10   amp LRC
+#define PIN_I2S_DIN 11                    // D11   amp DIN
+// No battery pin: the battery is read from the I2C fuel gauge (LC709203F or MAX17048).
+#define BATTERY_FUEL_GAUGE 1
+// USB disappears while the S2 sleeps. After a manual reset or power-on (not a timer wake), stay
+// awake until this long after boot so ./flash.sh can find the board without the BOOT button.
+#define FLASH_WINDOW_MS 60000
+
+#elif defined(ARDUINO_ARCH_ESP32)        // Adafruit HUZZAH32 (ESP32-WROOM-32)
 #define BOARD_NAME "HUZZAH32"
 // Calibrated 2026-12-06 (raw 0-4095): dry ~0, barely touching water 176, submerged 450-550.
 // 150: fully submerged in the actual tree-stand water reads only ~208 (vs 450-550 in a cup of tap
@@ -41,7 +63,7 @@
 #define PIN_VBAT A6                       // battery / 2 (internal, VBATPIN)
 
 #else
-#error "Unsupported board: build for esp32:esp32:featheresp32 or adafruit:samd:adafruit_feather_m4"
+#error "Unsupported board: build with ./flash.sh <esp32|s2|m4>"
 #endif
 
 static const Config CONFIG = {

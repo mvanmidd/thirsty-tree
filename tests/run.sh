@@ -13,7 +13,7 @@ echo "(wrote build/song.wav and build/alarm.wav = song + battery beeps at 50%: '
 [ "${1:-}" = unit ] && exit 0
 
 echo "== firmware builds =="
-for target in esp32:esp32:featheresp32 adafruit:samd:adafruit_feather_m4; do
+for target in esp32:esp32:featheresp32 esp32:esp32:adafruit_feather_esp32s2 adafruit:samd:adafruit_feather_m4; do
   for define in "" -DTEST_MODE -DCALIBRATE -DVOLUME_SWEEP -DAUDIO_DIAG; do
     printf '%-36s %-12s ' "$target" "${define:-(release)}"
     out=$(arduino-cli compile -b "$target" --build-path "build/ci-${target//:/_}${define}" \
