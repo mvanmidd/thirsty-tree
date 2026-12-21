@@ -23,7 +23,7 @@ void loop() {
   int raw = readSensor(*board, CONFIG);
   bool fault = off > CONFIG.faultOffRaw || raw > CONFIG.faultHighRaw;
   char line[112];
-  snprintf(line, sizeof line, "raw %4d (0-4095)  unpowered %4d  threshold %d -> %s", raw, off,
+  snprintf(line, sizeof line, "raw %4d  unpowered %4d  threshold %d -> %s", raw, off,
            CONFIG.dryThreshold, fault ? "SENSOR FAULT" : raw < CONFIG.dryThreshold ? "dry" : "wet");
   board->log(line);
   board->delayMs(1000);

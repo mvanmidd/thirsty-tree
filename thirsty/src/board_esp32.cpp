@@ -135,7 +135,27 @@ void drive(int pin, bool high) {
 class Esp32Board : public Board {
  public:
   void sensorPower(bool on) override { drive(PIN_SENSOR_PWR, on); }
+#ifdef SENSOR_TOUCH_PIN
+  // Capacitive: average a few touch readings (each ~0.5 ms). Ignores sensor power.
+  // The first read after boot returns 0x3FFFFF (no measurement yet), which would look like deep
+  // water and silence the alarm, so readings at that value are discarded. If no valid reading
+  // arrives, return 0: dry, so the alarm sounds (fail-safe).
+  int adcRead() override {
+    const uint32_t INVALID = 0x3FFFFF;
+    uint32_t sum = 0;
+    int n = 0;
+    for (int tries = 0; tries < 40 && n < 8; tries++) {
+      uint32_t v = touchRead(SENSOR_TOUCH_PIN);
+      if (v >= INVALID || v == 0) { delay(1); continue; }
+      sum += v;
+      n++;
+    }
+    if (n < 8) Serial.printf("touch: only %d valid readings -> treated as dry\n", n);
+    return n < 8 ? 0 : (int)(sum / n);
+  }
+#else
   int adcRead() override { return analogRead(PIN_SENSOR_SIG); }
+#endif
 #ifdef BATTERY_FUEL_GAUGE
   int batteryMv() override { return fuelGaugeMv(); }
 #else
