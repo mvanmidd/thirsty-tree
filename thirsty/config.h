@@ -22,21 +22,11 @@
 // A1 = sensor +, A2 = sensor S. The M4's I2S pins are fixed; the others were chosen to match.
 #if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S2)   // Adafruit ESP32-S2 Feather (product 5000)
 #define BOARD_NAME "ESP32-S2 Feather"
-// Capacitive water sensing (2026-12-16): an insulated wire electrode on A5, read with the S2's
-// touch sensor. The resistive sensor was too erratic in tree water. Higher reading = more water
-// around the wire. Comment out SENSOR_TOUCH_PIN to go back to the resistive sensor on A1/A2
-// (calibrated 2026-12-09 in tap water: dry 0, submerged 630-990; threshold 150).
-#define SENSOR_TOUCH_PIN 8                // A5    electrode  (touch-capable; no resistor on it)
-#ifdef SENSOR_TOUCH_PIN
-// NOT CALIBRATED: run ./flash.sh s2 calibrate and set this between the dry and wet readings.
-#define DRY_THRESHOLD 1000000             // placeholder: everything reads dry until calibrated
-#define FAULT_HIGH_RAW 0x7fffffff         // no shorted-sensor check for a capacitive electrode
-#define FAULT_OFF_RAW 0x7fffffff          // no unpowered check: the electrode isn't powered
-#else
+// Calibrated 2026-12-09 in tap water: dry 0, submerged 630-990, a water film clinging to the
+// traces 120-165. Kept at the HUZZAH32's 150 (higher values gave false alarms in tree water).
 #define DRY_THRESHOLD 150
-#endif
-#define PIN_SENSOR_PWR 17                 // A1    resistive sensor +   (held low in deep sleep)
-#define PIN_SENSOR_SIG 16                 // A2    resistive sensor S   (ADC2: read before Wi-Fi)
+#define PIN_SENSOR_PWR 17                 // A1    sensor +   (RTC pin: held low in deep sleep)
+#define PIN_SENSOR_SIG 16                 // A2    sensor S   (ADC2: read before Wi-Fi starts)
 #define PIN_AMP_SD 6                      // D6    amp SD     (RTC pin: held low in deep sleep)
 #define PIN_I2S_BCLK 39                   // TX    amp BCLK
 #define PIN_I2S_LRC 10                    // D10   amp LRC
@@ -76,13 +66,6 @@
 #error "Unsupported board: build with ./flash.sh <esp32|s2|m4>"
 #endif
 
-#ifndef FAULT_HIGH_RAW
-#define FAULT_HIGH_RAW 2500               // above this = shorted sensor -> alarm (submerged reads ~500)
-#endif
-#ifndef FAULT_OFF_RAW
-#define FAULT_OFF_RAW 200                 // unpowered reading above this = leakage -> alarm (healthy ~0)
-#endif
-
 static const Config CONFIG = {
     /* dryThreshold */ DRY_THRESHOLD,
     /* wetSleepS    */ WET_SLEEP_S,
@@ -94,7 +77,7 @@ static const Config CONFIG = {
     /* maxVolume    */ 1.0f,     // hard cap; set from ./flash.sh <board> volume
     /* bpm          */ 100,
     /* batteryBeeps */ true,     // after the song: 1-10 beeps = 10-100% battery
-    /* faultHighRaw */ FAULT_HIGH_RAW,
-    /* faultOffRaw  */ FAULT_OFF_RAW,
+    /* faultHighRaw */ 2500,     // above this = shorted sensor -> alarm (submerged reads ~500)
+    /* faultOffRaw  */ 200,      // unpowered reading above this = leakage -> alarm (healthy ~0)
     /* lowBattery % */ 15,       // at/below this, warn on every wake even when wet (~3.71 V)
 };
