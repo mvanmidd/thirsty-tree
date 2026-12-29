@@ -132,10 +132,33 @@ void drive(int pin, bool high) {
   digitalWrite(pin, high);
 }
 
+#ifdef SENSOR_FLOATS
+// Float switches close to GND. Pull-ups only while reading; pull-downs otherwise, so no current
+// flows through a closed float and an open one isn't left floating. Never drive these pins.
+void floatPins(int mode, bool hold) {
+  for (int pin : {PIN_FLOAT_LOW, PIN_FLOAT_HIGH}) {
+    gpio_hold_dis((gpio_num_t)pin);   // released from the deep-sleep hold
+    pinMode(pin, mode);
+    if (hold) gpio_hold_en((gpio_num_t)pin);
+  }
+}
+#endif
+
 class Esp32Board : public Board {
  public:
+#ifdef SENSOR_FLOATS
+  void sensorPower(bool on) override { floatPins(on ? INPUT_PULLUP : INPUT_PULLDOWN, false); }
+  // A level code (FLOAT_* in config.h). A broken wire or dirty contact reads open, so it can only
+  // look drier than it is: the alarm fails toward sounding.
+  int adcRead() override {
+    delay(5);   // the core takes the median of 9: ~45 ms, enough to ride out a bouncing contact
+    bool low = digitalRead(PIN_FLOAT_LOW) == LOW, high = digitalRead(PIN_FLOAT_HIGH) == LOW;
+    return high ? (low ? FLOAT_FULL : FLOAT_FAULT) : (low ? FLOAT_LOW : FLOAT_DRY);
+  }
+#else
   void sensorPower(bool on) override { drive(PIN_SENSOR_PWR, on); }
   int adcRead() override { return analogRead(PIN_SENSOR_SIG); }
+#endif
 #ifdef BATTERY_FUEL_GAUGE
   int batteryMv() override { return fuelGaugeMv(); }
 #else
@@ -190,9 +213,13 @@ Board &boardInit() {
   gpio_hold_dis((gpio_num_t)NEOPIXEL_POWER);
 #endif
   analogReadResolution(12);
-  analogSetPinAttenuation(PIN_SENSOR_SIG, ADC_11db);   // full 0-3.3 V range
   drive(PIN_AMP_SD, false);
+#ifdef SENSOR_FLOATS
+  floatPins(INPUT_PULLDOWN, false);
+#else
+  analogSetPinAttenuation(PIN_SENSOR_SIG, ADC_11db);   // full 0-3.3 V range
   drive(PIN_SENSOR_PWR, false);
+#endif
   Serial.printf("\n[%s] wake cause %d\n", BOARD_NAME, esp_sleep_get_wakeup_cause());
   return board;
 }
@@ -206,7 +233,11 @@ void boardSleep(uint32_t seconds) {
   }
 #endif
   Serial.flush();
+#ifdef SENSOR_FLOATS
+  floatPins(INPUT_PULLDOWN, true);
+#else
   holdLow(PIN_SENSOR_PWR);
+#endif
   holdLow(PIN_AMP_SD);
 #ifdef BATTERY_FUEL_GAUGE
   boardPowerOffForSleep();

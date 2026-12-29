@@ -22,9 +22,17 @@ void loop() {
   int off = readSensorUnpowered(*board);
   int raw = readSensor(*board, CONFIG);
   bool fault = off > CONFIG.faultOffRaw || raw > CONFIG.faultHighRaw;
+  const char *verdict = fault ? "SENSOR FAULT" : raw < CONFIG.dryThreshold ? "dry" : "wet";
   char line[112];
+#ifdef SENSOR_FLOATS
+  static const char *const LEVEL[] = {"both floats down", "lower float up", "both floats up",
+                                      "upper float up only"};
+  snprintf(line, sizeof line, "floats %d = %s -> %s", raw,
+           raw >= 0 && raw <= 3 ? LEVEL[raw] : "?", verdict);
+#else
   snprintf(line, sizeof line, "raw %4d (0-4095)  unpowered %4d  threshold %d -> %s", raw, off,
-           CONFIG.dryThreshold, fault ? "SENSOR FAULT" : raw < CONFIG.dryThreshold ? "dry" : "wet");
+           CONFIG.dryThreshold, verdict);
+#endif
   board->log(line);
   board->delayMs(1000);
 }

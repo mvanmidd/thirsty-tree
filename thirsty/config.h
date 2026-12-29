@@ -19,14 +19,33 @@
 // ---------- per board ----------
 // All boards use the same physical Feather header positions, so one FeatherWing (or one
 // set of wires) works on any of them: TX = BCLK, 10/33 = LRC, 11/27 = DIN, 6/32 = SD,
-// A1 = sensor +, A2 = sensor S. The M4's I2S pins are fixed; the others were chosen to match.
+// A1 = sensor + (S2: lower float), A2 = sensor S (S2: upper float). The M4's I2S pins are fixed; the others were chosen to match.
 #if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S2)   // Adafruit ESP32-S2 Feather (product 5000)
 #define BOARD_NAME "ESP32-S2 Feather"
-// Calibrated 2026-12-09 in tap water: dry 0, submerged 630-990, a water film clinging to the
-// traces 120-165. Kept at the HUZZAH32's 150 (higher values gave false alarms in tree water).
+// Two float switches (2026-12-20), ~1/2" apart, on the old resistive sensor's 3-pin connector
+// (GND, A1, A2). Each closes to GND when its float rises. The board reads them with the internal
+// pull-ups (on only while reading) and reports a level code in place of an ADC value, so the
+// shared core's median, recheck and fault logic apply unchanged.
+// Comment out SENSOR_FLOATS to go back to the resistive sensor (calibrated 2026-12-09 in tap
+// water: dry 0, submerged 630-990; threshold 150).
+#define SENSOR_FLOATS 1
+#ifdef SENSOR_FLOATS
+#define FLOAT_DRY 0                       // both open: alarm
+#define FLOAT_LOW 1                       // lower closed, upper open: water between the floats
+#define FLOAT_FULL 2                      // both closed
+#define FLOAT_FAULT 3                     // upper closed, lower open: stuck float or broken wire
+#define DRY_THRESHOLD 1                   // below FLOAT_LOW = dry
+#define FAULT_HIGH_RAW 2                  // above FLOAT_FULL = fault
+#define FAULT_OFF_RAW 0x7fffffff          // no unpowered check (pull-downs make both read closed)
+// Never driven as outputs: a closed float would short the pin to GND.
+// Found by test 2026-12-20: the lower float is wired to A1, the upper to A2.
+#define PIN_FLOAT_LOW 17                  // A1    lower float
+#define PIN_FLOAT_HIGH 16                 // A2    upper float  (the wing's 100k pull-down removed)
+#else
 #define DRY_THRESHOLD 150
 #define PIN_SENSOR_PWR 17                 // A1    sensor +   (RTC pin: held low in deep sleep)
 #define PIN_SENSOR_SIG 16                 // A2    sensor S   (ADC2: read before Wi-Fi starts)
+#endif
 #define PIN_AMP_SD 6                      // D6    amp SD     (RTC pin: held low in deep sleep)
 #define PIN_I2S_BCLK 39                   // TX    amp BCLK
 #define PIN_I2S_LRC 10                    // D10   amp LRC
@@ -66,6 +85,13 @@
 #error "Unsupported board: build with ./flash.sh <esp32|s2|m4>"
 #endif
 
+#ifndef FAULT_HIGH_RAW
+#define FAULT_HIGH_RAW 2500               // above this = shorted sensor -> alarm (submerged reads ~500)
+#endif
+#ifndef FAULT_OFF_RAW
+#define FAULT_OFF_RAW 200                 // unpowered reading above this = leakage -> alarm (healthy ~0)
+#endif
+
 static const Config CONFIG = {
     /* dryThreshold */ DRY_THRESHOLD,
     /* wetSleepS    */ WET_SLEEP_S,
@@ -77,7 +103,7 @@ static const Config CONFIG = {
     /* maxVolume    */ 1.0f,     // hard cap; set from ./flash.sh <board> volume
     /* bpm          */ 100,
     /* batteryBeeps */ true,     // after the song: 1-10 beeps = 10-100% battery
-    /* faultHighRaw */ 2500,     // above this = shorted sensor -> alarm (submerged reads ~500)
-    /* faultOffRaw  */ 200,      // unpowered reading above this = leakage -> alarm (healthy ~0)
+    /* faultHighRaw */ FAULT_HIGH_RAW,
+    /* faultOffRaw  */ FAULT_OFF_RAW,
     /* lowBattery % */ 15,       // at/below this, warn on every wake even when wet (~3.71 V)
 };

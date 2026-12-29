@@ -524,6 +524,34 @@ static void testShouldLog() {
   CHECK(shouldLog(3, 4, false, true), "end of alarm logs off-cycle");
 }
 
+// The S2's float switches report level codes through adcRead (see config.h): 0 both open,
+// 1 lower only, 2 both, 3 upper only. With its thresholds, the core must treat them as
+// dry / wet / wet / fault. The unpowered read (pull-downs) always reads 2: not a fault.
+static void testFloats() {
+  printf("float switches\n");
+  Config c = CFG;
+  c.dryThreshold = 1;
+  c.faultHighRaw = 2;
+  c.faultOffRaw = 0x7fffffff;
+  struct Case { const char *name; std::vector<int> on; bool alarm, fault; };
+  const Case cases[] = {
+    {"both floats down",         {0, 0}, true,  false},
+    {"lower float up only",      {1},    false, false},
+    {"both floats up",           {2},    false, false},
+    {"upper float up only",      {3, 3}, true,  true},
+    {"dry, then refilled",       {0, 2}, false, false},
+    {"stuck float on recheck",   {0, 3}, true,  true},
+  };
+  for (const Case &t : cases) {
+    FakeBoard b;
+    b.readings = t.on;
+    b.offReadings = {2};
+    Result r = runOnce(b, c);
+    CHECK(r.alarm == t.alarm && r.fault == t.fault, "%s: alarm=%d fault=%d", t.name, r.alarm, r.fault);
+    CHECK(r.played == t.alarm, "%s: played=%d", t.name, r.played);
+  }
+}
+
 int main() {
   testSong();
   testSynth();
@@ -532,6 +560,7 @@ int main() {
   testVolume();
   testDiag();
   testFailSafe();
+  testFloats();
   testLowBattery();
   testShouldLog();
   printf("%d checks, %d failures\n", checks, failures);

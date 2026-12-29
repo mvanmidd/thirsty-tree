@@ -21,10 +21,27 @@ so **the existing wing fits without rewiring**. Only the GPIO numbers behind the
 | Amp LRC | short header, 7th from BAT | 10 | 10 | |
 | Amp DIN | short header, 6th from BAT | 11 | 11 | |
 | Amp SD | short header, 9th from BAT | 6 | 6 | Held low through deep sleep. 10 kΩ to GND on the wing. |
-| Sensor + | long header, A1 | A1 | 17 | Powered only while reading. Held low through deep sleep. |
-| Sensor S | long header, A2 | A2 | 16 | 100 kΩ to GND on the wing (fail-safe). |
+| Lower float | long header, A1 | A1 | 17 | Switch to GND. Internal pull-up only while reading. Never driven. |
+| Upper float | long header, A2 | A2 | 16 | Switch to GND. **Remove the wing's old 100 kΩ pull-down** (see below). |
+| Floats' common | GND | GND | – | The third pin of the old sensor connector. |
 | Power switch | EN to GND | EN | – | Same as before: closed = off. |
 | Reset button (optional) | RST to GND | RST | – | Momentary pushbutton, for flashing with the case closed (see below). |
+
+**Water sensor: two float switches** (since 2026-12-20), about ½" apart, replacing the resistive probe
+on its 3-pin connector. Mount each float so its contact **closes when the float rises**. Then a broken
+wire or a dirty contact reads as open, which means dry, so the alarm sounds. The firmware reports a
+level code: 0 = both down (dry, alarm), 1 = lower up only (wet), 2 = both up (wet), 3 = upper up only.
+Level 3 can't happen with healthy switches, so it's a sensor fault and also sounds the alarm. In the
+Sheet, `waterSensor` is the upper float and `waterSensor2` the lower: 1 = float up (water), 0 = down. The pins sit on internal pull-downs between readings and
+in deep sleep, so a closed float draws no current. To go back to the resistive sensor, comment out
+`SENSOR_FLOATS` in `config.h`.
+
+- **Flash the float firmware before connecting the floats.** The resistive firmware drives A1 high to
+  power the probe, and that would short through a closed lower float.
+- **Remove the 100 kΩ pull-down from A2 on the wing.** Against the S2's roughly 45 kΩ internal pull-up,
+  an open upper float would sit at about 2.3 V. That's below the S2's guaranteed logic-high level
+  (0.75 × 3.3 V ≈ 2.5 V), so the reading would be unreliable. If you'd rather keep the resistor, add
+  10 kΩ from A2 to 3V instead.
 
 Why these pins work on the S2:
 - **Sleep holds:** sensor power (17) and SD (6) are both RTC pins (0–21 on the S2), so they're held low
@@ -80,8 +97,10 @@ after a sleep is mostly lost, because the USB port reappears too late. Use the G
 
 ## Bring-up checklist
 
-1. **Calibrate:** run `./flash.sh s2 calibrate`, then `./monitor.sh`. Put the sensor in the real tree-stand
-   water. With no sensor connected it reads about 1 (ADC offset near 0 V; the HUZZAH32's ADC clips that to 0). The S2's ADC reads differently from the HUZZAH32's, so its numbers won't match. `DRY_THRESHOLD` in the
+1. **Floats:** run `./flash.sh s2 calibrate`, then `./monitor.sh`. Lift each float by hand. The log
+   should step through `both floats down -> dry`, `lower float up -> wet`, `both floats up -> wet`, and
+   lifting only the upper one should show `SENSOR FAULT`. No calibration is needed. *(Resistive sensor,
+   for reference:)* put the sensor in the real tree-stand water. With no sensor connected it reads about 1 (ADC offset near 0 V; the HUZZAH32's ADC clips that to 0). The S2's ADC reads differently from the HUZZAH32's, so its numbers won't match. `DRY_THRESHOLD` in the
    S2 section of `thirsty/config.h` is **150**. Calibrated 2026-12-09 in tap water: dry 0, submerged about
    630–990, just pulled out 400 dropping to 160 within about 15 s, and a line of water clinging across the bottom
    of the traces about 120–165. So a clinging film can briefly hold off the alarm until it dries a little. The S2

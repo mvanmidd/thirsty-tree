@@ -51,10 +51,20 @@ void boardReport(const Result &r) {
   int water = r.secondRaw >= 0 ? r.secondRaw : r.firstRaw;   // the reading the decision used
   // No time: the board has no clock across deep sleep, so the Apps Script stamps each row.
   char body[160];
+#ifdef SENSOR_FLOATS
+  // One column per float: waterSensor = upper, waterSensor2 = lower; 1 = float up (water).
+  int upper = water == FLOAT_FULL || water == FLOAT_FAULT;
+  int lower = water == FLOAT_LOW || water == FLOAT_FULL;
+  snprintf(body, sizeof body,
+           "{\"batRaw\":%d,\"batPct\":%d,\"waterSensor\":%d,\"waterSensor2\":%d,\"alert\":%d,"
+           "\"other\":\"\"}",
+           r.batteryMv, batteryPercent(r.batteryMv), upper, lower, r.alarm ? 1 : 0);
+#else
   snprintf(body, sizeof body,
            "{\"batRaw\":%d,\"batPct\":%d,\"waterSensor\":%d,\"alert\":%d,"
            "\"other\":\"\"}",
            r.batteryMv, batteryPercent(r.batteryMv), water, r.alarm ? 1 : 0);
+#endif
 
   // Not secret data, so the certificate isn't checked: no CA bundle to keep current.
   NetworkClientSecure client;

@@ -34,8 +34,8 @@ arduino-cli compile -b "$FQBN" --output-dir "$BUILD" \
   --build-property "compiler.cpp.extra_flags=$DEFINE" thirsty
 [ "$MODE" = build ] && exit 0
 
-find_port() {
-  arduino-cli board list --format json | VID="$VID" python3 -c '
+find_port() {   # [vids]: the first port with one of these USB vendor IDs (default: $VID)
+  arduino-cli board list --format json | VID="${1:-$VID}" python3 -c '
 import json, os, sys
 for p in json.load(sys.stdin).get("detected_ports", []):
     if p["port"].get("properties", {}).get("vid", "").lower() in os.environ["VID"].split():
@@ -44,8 +44,7 @@ for p in json.load(sys.stdin).get("detected_ports", []):
 PORT="${PORT:-$(find_port)}"
 if [ -z "$PORT" ]; then
   if [ "$BOARD" = s2 ]; then
-    echo ">>> No ESP32-S2 Feather on USB. It's off USB while asleep: hold BOOT, tap RESET, release"
-    echo ">>> BOOT (ROM bootloader), then press RESET after the upload. Waiting 60 s..."
+    echo ">>> No ESP32-S2 Feather on USB. It's off USB while asleep: press RESET. Waiting 60 s..."
   elif [ "$BOARD" = m4 ]; then
     echo ">>> No Feather M4 on USB. It's off USB while asleep: double-tap RESET (LED pulses) to"
     echo ">>> enter the bootloader. Waiting 60 s..."
@@ -54,6 +53,23 @@ if [ -z "$PORT" ]; then
   fi
   for ((i = 0; i < 60; i++)); do PORT="$(find_port)"; [ -n "$PORT" ] && break; sleep 1; done
   [ -n "$PORT" ] || { echo "No board appeared." >&2; exit 1; }
+fi
+
+if [ "$BOARD" = s2 ]; then
+  # The core's upload does a 1200-baud reset into the ROM bootloader, which comes back on a new
+  # port name, then uploads to the old name and fails. So do it in steps: if the app is running,
+  # send the 1200-baud touch ourselves, wait for the ROM bootloader's USB ID, and upload there
+  # with no reset (UploadMode=default). A plain RESET is enough; no BOOT button.
+  if [ -z "$(find_port 0x303a)" ]; then
+    echo "Switching $PORT to the ROM bootloader..."
+    stty -f "$PORT" 1200 2>/dev/null || true
+    PORT=""
+    for ((i = 0; i < 20; i++)); do PORT="$(find_port 0x303a)"; [ -n "$PORT" ] && break; sleep 0.5; done
+    [ -n "$PORT" ] || { echo "The ROM bootloader didn't appear. Press RESET and run this again." >&2; exit 1; }
+  else
+    PORT="$(find_port 0x303a)"
+  fi
+  FQBN="$FQBN:UploadMode=default"
 fi
 
 echo "Uploading to $PORT..."
